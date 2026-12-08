@@ -4,7 +4,7 @@
 // import { getSocketIO } from '../utils/socket';
 // import { v4 as uuidv4 } from 'uuid';
 // import path from 'path';
-// import { uploadToAzure } from '../utils/uploadToAzure';
+// import { uploadToLocal } from '../utils/uploadToLocal';
 
 // export interface ApartmentRequest extends Request {
 //   files: Express.Multer.File[];
@@ -216,7 +216,7 @@ import Apartment from '../models/apartment.model';
 import User from '../models/user.model';
 import Company from '../models/company.model';
 import { getSocketIO } from '../utils/socket';
-import { uploadToAzure } from '../utils/uploadToAzure';
+import { uploadToLocal } from '../utils/uploadToLocal';
 
 export interface ApartmentRequest extends Request {
   files: Express.Multer.File[];
@@ -695,7 +695,7 @@ export const createApartment = async (req: ApartmentRequest, res: Response) => {
 
     const imageUrls = await Promise.all(
       files.map(file =>
-        uploadToAzure(file.buffer, file.originalname, file.mimetype, 'apartments')
+        uploadToLocal(file.buffer, file.originalname, file.mimetype, 'apartments')
       )
     );
 
@@ -1101,7 +1101,7 @@ export const uploadApartmentImages = async (req: ApartmentRequest, res: Response
     }
 
     const imageUrls = await Promise.all(
-      files.map((file) => uploadToAzure(file.buffer, file.originalname, file.mimetype, 'apartments'))
+      files.map((file) => uploadToLocal(file.buffer, file.originalname, file.mimetype, 'apartments'))
     );
 
     return res.json({

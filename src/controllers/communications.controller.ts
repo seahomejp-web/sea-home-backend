@@ -4,7 +4,7 @@ import Communication from '../models/communication.model';
 import User from '../models/user.model';
 import Company from '../models/company.model';
 import { getSocketIO } from '../utils/socket';
-import { uploadToAzure } from '../utils/uploadToAzure';
+import { uploadToLocal } from '../utils/uploadToLocal';
 
 interface AuthedRequest extends Request {
   user?: any;
@@ -586,8 +586,8 @@ export const uploadCommunicationAttachments = async (req: AuthedRequest, res: Re
             throw new Error('File buffer is missing');
           }
 
-          console.log('📎 Uploading attachment to Azure:', file.originalname);
-          const azureUrl = await uploadToAzure(
+          console.log('📎 Uploading attachment:', file.originalname);
+          const uploadedUrl = await uploadToLocal(
             file.buffer,
             file.originalname,
             file.mimetype,
@@ -596,7 +596,7 @@ export const uploadCommunicationAttachments = async (req: AuthedRequest, res: Re
 
           return {
             filename: file.originalname,
-            path: azureUrl,
+            path: uploadedUrl,
             size: file.size,
             type: file.mimetype
           };

@@ -5,7 +5,7 @@ import mongoose from 'mongoose';
 import User from '../models/user.model';
 import PropertyRequest from '../models/property-request.model';
 import HomepagePropertyRequest from '../models/homepage-property-request.model';
-import { uploadToAzure } from '../utils/uploadToAzure';
+import { uploadToLocal } from '../utils/uploadToLocal';
 import { appendClientToGoogleSheet } from '../integrations/googleSheetsWebhook';
 import config from '../config/environment.config';
 
@@ -247,15 +247,15 @@ export const uploadAgentAvatar = async (req: Request, res: Response) => {
       mimetype: req.file.mimetype
     });
 
-    // Upload to Azure Blob Storage with unique path for each agent
-    const avatarUrl = await uploadToAzure(
+    // Upload to local storage with unique path for each agent
+    const avatarUrl = await uploadToLocal(
       req.file.buffer,
       req.file.originalname,
       req.file.mimetype,
       `agents/${agentId}/avatars` // Unique folder for each agent
     );
 
-    console.log('✅ File uploaded to Azure:', avatarUrl);
+    console.log('✅ File uploaded:', avatarUrl);
 
     // Update agent's avatar
     agent.avatar = avatarUrl;

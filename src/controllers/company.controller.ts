@@ -2,7 +2,7 @@ import { Request, Response } from 'express';
 import Company from '../models/company.model';
 import User from '../models/user.model';
 import { io } from '../server';
-import { uploadToAzure } from '../utils/uploadToAzure';
+import { uploadToLocal } from '../utils/uploadToLocal';
 
 // Create company request
 export const requestCompanyRole = async (req: Request, res: Response) => {
@@ -625,8 +625,8 @@ export const uploadCompanyLogo = async (req: Request, res: Response) => {
       });
     }
 
-    // Upload to Azure
-    const logoUrl = await uploadToAzure(
+    // Upload company logo
+    const logoUrl = await uploadToLocal(
       file.buffer,
       file.originalname,
       file.mimetype,

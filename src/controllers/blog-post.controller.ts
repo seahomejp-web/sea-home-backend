@@ -1,7 +1,7 @@
 import { Request, Response } from 'express';
 import BlogPost from '../models/blog-post.model';
 import mongoose from 'mongoose';
-import { uploadToAzure } from '../utils/uploadToAzure';
+import { uploadToLocal } from '../utils/uploadToLocal';
 
 interface AuthedRequest extends Request {
   user?: any;
@@ -442,8 +442,8 @@ export const uploadBlogPostImage = async (req: AuthedRequest, res: Response) => 
 
     console.log('📷 Uploading blog post image:', req.file.originalname);
 
-    // Upload to Azure Blob Storage
-    const imageUrl = await uploadToAzure(
+    // Upload image to local storage
+    const imageUrl = await uploadToLocal(
       req.file.buffer,
       req.file.originalname,
       req.file.mimetype,

@@ -2,7 +2,7 @@ import { Request, Response } from 'express';
 import Furniture from '../models/furniture.model';
 import FurnitureVendor from '../models/furniture-vendor.model';
 import User from '../models/user.model';
-import { uploadToAzure } from '../utils/uploadToAzure';
+import { uploadToLocal } from '../utils/uploadToLocal';
 
 interface AuthedRequest extends Request {
   user?: any;
@@ -555,8 +555,8 @@ export const uploadFurnitureImages = async (req: AuthedRequest, res: Response) =
             throw new Error('File buffer is missing. Ensure multer is configured with memoryStorage.');
           }
           
-          console.log('📸 Uploading file to Azure:', file.originalname);
-          const azureUrl = await uploadToAzure(
+          console.log('📸 Uploading file:', file.originalname);
+          const uploadedUrl = await uploadToLocal(
             file.buffer,
             file.originalname,
             file.mimetype,
@@ -568,13 +568,13 @@ export const uploadFurnitureImages = async (req: AuthedRequest, res: Response) =
             originalname: file.originalname,
             mimetype: file.mimetype,
             size: file.size,
-            path: azureUrl, // Azure Blob Storage URL
-            url: azureUrl // Full Azure Blob Storage URL
+            path: uploadedUrl,
+            url: uploadedUrl
           };
-          console.log('✅ File uploaded to Azure:', azureUrl);
+          console.log('✅ File uploaded:', uploadedUrl);
           return fileData;
         } catch (uploadError: any) {
-          console.error('❌ Error uploading file to Azure:', uploadError);
+          console.error('❌ Error uploading file:', uploadError);
           throw new Error(`Failed to upload ${file.originalname}: ${uploadError.message}`);
         }
       })
