@@ -1,0 +1,17 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const auth_1 = require("../middleware/auth");
+const apartment_application_controller_1 = require("../controllers/apartment-application.controller");
+const router = (0, express_1.Router)();
+router.use(auth_1.authMiddleware);
+router.post('/', apartment_application_controller_1.createApartmentApplication);
+router.get('/me', apartment_application_controller_1.getMyApartmentApplications);
+router.get('/apartment/:apartmentId', apartment_application_controller_1.getApartmentApplicationsByApartment);
+router.get('/company', apartment_application_controller_1.getCompanyApartmentApplications);
+router.get('/', apartment_application_controller_1.getAllApartmentApplications);
+router.get('/:id', apartment_application_controller_1.getApartmentApplicationById);
+router.put('/:id/status', apartment_application_controller_1.updateApartmentApplicationStatus);
+router.put('/:id/tracking', apartment_application_controller_1.updateApartmentApplicationTracking);
+router.delete('/:id', apartment_application_controller_1.deleteApartmentApplication);
+exports.default = router;

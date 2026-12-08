@@ -1,0 +1,440 @@
+import { Request, Response } from 'express';
+import User from '../models/user.model';
+import Company from '../models/company.model';
+
+export const getUsers = async (_req: Request, res: Response) => {
+  try {
+    const users = await User.find({ deletedAt: null });
+    res.json({ success: true, data: users });
+  } catch {
+    res.status(500).json({ message: 'Failed to fetch users' });
+  }
+};
+
+export const getUserProfile = async (req: Request, res: Response) => {
+  try {
+    const userObj = (req as any).user;
+    const userId = userObj?.id || userObj?.userId || userObj?._id;
+    
+    console.log('🔍 getUserProfile called:', {
+      userId,
+      userObject: userObj,
+      hasUser: !!userObj,
+      userObjectKeys: userObj ? Object.keys(userObj) : []
+    });
+    
+    if (!userId) {
+      console.warn('⚠️ No user ID found in request');
+      return res.status(401).json({ 
+        success: false, 
+        message: 'User not authenticated' 
+      });
+    }
+
+    // Convert userId to string if it's an ObjectId
+    const userIdString = userId.toString ? userId.toString() : String(userId);
+    
+    console.log(`🔍 Looking up user with ID: ${userIdString}`);
+    
+    const user = await User.findById(userIdString)
+      .select('-password -otp -otpExpiry -resetToken -resetTokenExpiry')
+      .lean()
+      .exec();
+    
+    if (!user) {
+      console.warn(`⚠️ User not found for ID: ${userIdString}`);
+      return res.status(404).json({ 
+        success: false, 
+        message: 'User not found' 
+      });
+    }
+
+    console.log(`✅ User profile found for ID: ${userIdString}`);
+    res.json({ 
+      success: true, 
+      data: user 
+    });
+  } catch (error: any) {
+    console.error('❌ Get user profile error:', error);
+    console.error('❌ Error message:', error.message);
+    console.error('❌ Error stack:', error.stack);
+    console.error('❌ Error name:', error.name);
+    
+    // Check if it's a MongoDB connection error
+    if (error.name === 'MongoServerError' || error.message?.includes('Mongo')) {
+      console.error('❌ MongoDB connection error detected');
+      return res.status(500).json({ 
+        success: false, 
+        message: 'Database connection error. Please try again later.',
+        error: 'Database error'
+      });
+    }
+    
+    res.status(500).json({ 
+      success: false, 
+      message: 'Failed to fetch user profile',
+      error: error.message || 'Unknown error'
+    });
+  }
+};
+
+export const softDeleteUser = async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    await User.findByIdAndUpdate(id, { deletedAt: new Date() });
+    res.json({ message: 'User soft deleted' });
+  } catch {
+    res.status(500).json({ message: 'Failed to delete user' });
+  }
+};
+
+export const getAgents = async (_req: Request, res: Response) => {
+  try {
+    console.log('🔍 getAgents called');
+    
+    const agents = await User.find({ 
+      role: { $in: ['agent', 'company'] }, 
+      deletedAt: null 
+    })
+      .select('_id name email phone role avatar')
+      .lean()
+      .exec();
+    
+    // Ensure we return an array even if query fails
+    const safeAgents = Array.isArray(agents) ? agents : [];
+    
+    console.log(`✅ Found ${safeAgents.length} agents`);
+    
+    res.json({ 
+      success: true, 
+      data: safeAgents 
+    });
+  } catch (error: any) {
+    console.error('❌ Get agents error:', error);
+    console.error('❌ Error stack:', error.stack);
+    // Return empty array instead of failing completely
+    res.json({ 
+      success: true, 
+      data: [],
+      message: 'No agents found or error occurred'
+    });
+  }
+};
+
+// Generate SeaHome credentials for a user
+export const generateSeaHomeCredentials = async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const requesterId = (req as any).user?.id;
+    if (!requesterId || requesterId !== id) {
+      return res.status(401).json({ success: false, message: 'Unauthorized' });
+    }
+
+    const user = await User.findById(id);
+    if (!user) return res.status(404).json({ success: false, message: 'User not found' });
+
+    if (user.seahomeEmail && user.seahomeId) {
+      return res.json({ success: true, data: { seahomeEmail: user.seahomeEmail, seahomeId: user.seahomeId } });
+    }
+
+    // Simple generator (replace with real provisioning later)
+    const base = user.name?.toLowerCase().replace(/[^a-z0-9.]/g, '.') || 'user';
+    const unique = Math.random().toString(36).slice(2, 7);
+    const seahomeEmail = `${base}.${unique}@seahomenet.com`;
+    const seahomeId = `SHN-${Date.now().toString().slice(-6)}-${unique.toUpperCase()}`;
+
+    user.seahomeEmail = seahomeEmail;
+    user.seahomeId = seahomeId;
+    await user.save();
+
+    res.json({ success: true, data: { seahomeEmail, seahomeId } });
+  } catch (error) {
+    console.error('❌ generateSeaHomeCredentials error:', error);
+    res.status(500).json({ success: false, message: 'Failed to generate SeaHome email' });
+  }
+};
+
+// Change SeaHome email name
+// Check if SeaHome email is available
+export const checkSeahomeEmailAvailability = async (req: Request, res: Response) => {
+  try {
+    const { emailName } = req.body as { emailName: string };
+    
+    if (!emailName || !/^[a-zA-Z0-9.]{3,20}$/.test(emailName)) {
+      return res.json({ success: true, available: false });
+    }
+
+    const email = `${emailName}@seahomenet.com`;
+
+    // Check if the email is already in use by another user
+    const existingUser = await User.findOne({ 
+      seahomeEmail: email,
+      deletedAt: null
+    });
+
+    res.json({ 
+      success: true, 
+      available: !existingUser 
+    });
+  } catch (error) {
+    console.error('❌ checkSeahomeEmailAvailability error:', error);
+    res.json({ success: true, available: true }); // Default to available on error
+  }
+};
+
+// Search users by email (for autocomplete)
+export const searchUsersByEmail = async (req: Request, res: Response) => {
+  try {
+    const { query } = req.query;
+    
+    if (!query || typeof query !== 'string' || query.length < 1) {
+      return res.json({ 
+        success: true, 
+        data: [] 
+      });
+    }
+
+    let searchQuery = query.toLowerCase().trim();
+    
+    // If query doesn't contain @, assume it's a partial email name
+    // If it contains @, search for full email match
+    let emailRegex: any;
+    if (searchQuery.includes('@')) {
+      // Full email search
+      emailRegex = { $regex: searchQuery.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
+    } else {
+      // Partial email name search - match beginning of email name
+      emailRegex = { $regex: `^${searchQuery.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, $options: 'i' };
+    }
+    
+    // Search for users with seahomeEmail matching the query
+    const users = await User.find({
+      $or: [
+        { seahomeEmail: emailRegex },
+        { email: emailRegex }
+      ],
+      deletedAt: null,
+      seahomeEmail: { $ne: null } // Only users with seahomeEmail
+    })
+    .select('name email seahomeEmail role')
+    .limit(10)
+    .sort({ seahomeEmail: 1 });
+
+    // Format results for autocomplete
+    const results = users.map(user => ({
+      value: user.seahomeEmail || user.email,
+      label: `${user.name} (${user.seahomeEmail || user.email})`,
+      email: user.seahomeEmail || user.email,
+      name: user.name,
+      role: user.role
+    }));
+
+    res.json({ 
+      success: true, 
+      data: results 
+    });
+  } catch (error: any) {
+    console.error('❌ searchUsersByEmail error:', error);
+    res.status(500).json({ 
+      success: false, 
+      message: 'Failed to search users' 
+    });
+  }
+};
+
+// Find user by seahomeEmail
+export const findUserBySeahomeEmail = async (req: Request, res: Response) => {
+  try {
+    const { email } = req.query;
+    
+    if (!email || typeof email !== 'string') {
+      return res.status(400).json({ 
+        success: false, 
+        message: 'Email parameter is required' 
+      });
+    }
+
+    // Check if it's a seahomenet.com email
+    if (!email.includes('@seahomenet.com')) {
+      return res.status(400).json({ 
+        success: false, 
+        message: 'Only @seahomenet.com emails are supported' 
+      });
+    }
+
+    const user = await User.findOne({ 
+      seahomeEmail: email.toLowerCase(),
+      deletedAt: null
+    }).select('-password -otp -otpExpiry -resetToken -resetTokenExpiry');
+
+    if (!user) {
+      return res.status(404).json({ 
+        success: false, 
+        message: 'User with this SeaHome email not found' 
+      });
+    }
+
+    res.json({ 
+      success: true, 
+      data: user 
+    });
+  } catch (error: any) {
+    console.error('❌ findUserBySeahomeEmail error:', error);
+    res.status(500).json({ 
+      success: false, 
+      message: 'Failed to find user by email' 
+    });
+  }
+};
+
+export const changeSeaHomeEmail = async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const requesterId = (req as any).user?.id;
+    if (!requesterId || requesterId !== id) {
+      return res.status(401).json({ success: false, message: 'Unauthorized' });
+    }
+
+    const { newEmailName } = req.body as { newEmailName: string };
+    if (!newEmailName || !/^[a-zA-Z0-9.]{3,20}$/.test(newEmailName)) {
+      return res.status(400).json({ success: false, message: 'Invalid email name' });
+    }
+
+    const user = await User.findById(id);
+    if (!user) return res.status(404).json({ success: false, message: 'User not found' });
+
+    // Check if email has already been changed
+    if (user.seahomeEmailChanged) {
+      return res.status(400).json({ 
+        success: false, 
+        message: 'You can only change your SeaHome email once. Your current email is permanent.' 
+      });
+    }
+
+    // Check if user has a SeaHome email
+    if (!user.seahomeEmail) {
+      return res.status(400).json({ 
+        success: false, 
+        message: 'You must create a SeaHome email first before changing it.' 
+      });
+    }
+
+    const newEmail = `${newEmailName}@seahomenet.com`;
+
+    // Check if the new email is already in use by another user
+    const existingUser = await User.findOne({ 
+      seahomeEmail: newEmail,
+      _id: { $ne: id },
+      deletedAt: null
+    });
+
+    if (existingUser) {
+      return res.status(400).json({ 
+        success: false, 
+        message: 'This email is already in use by another user. Please choose a different email name.' 
+      });
+    }
+
+    // Update email and mark as changed
+    user.seahomeEmail = newEmail;
+    user.seahomeEmailChanged = true;
+    await user.save();
+
+    res.json({ 
+      success: true, 
+      data: { 
+        seahomeEmail: user.seahomeEmail, 
+        seahomeId: user.seahomeId,
+        seahomeEmailChanged: user.seahomeEmailChanged
+      } 
+    });
+  } catch (error: any) {
+    console.error('❌ changeSeaHomeEmail error:', error);
+    
+    // Handle duplicate key error (unique constraint violation)
+    if (error.code === 11000 && error.keyPattern?.seahomeEmail) {
+      return res.status(400).json({ 
+        success: false, 
+        message: 'This email is already in use by another user. Please choose a different email name.' 
+      });
+    }
+    
+    res.status(500).json({ success: false, message: 'Failed to change SeaHome email' });
+  }
+};
+
+// Admin: Update user fields (name, email, phone, visaType)
+export const updateUser = async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const requester = (req as any).user;
+    
+    // Check if requester is admin
+    if (!requester || requester.role !== 'admin') {
+      return res.status(403).json({ 
+        success: false, 
+        message: 'Only admins can update user details' 
+      });
+    }
+
+    const { name, email, phone, visaType } = req.body;
+    
+    const user = await User.findById(id);
+    if (!user || user.deletedAt) {
+      return res.status(404).json({ 
+        success: false, 
+        message: 'User not found' 
+      });
+    }
+
+    // Update fields if provided
+    if (name !== undefined) user.name = name;
+    if (email !== undefined) {
+      // Check if email is already in use by another user
+      const existingUser = await User.findOne({ 
+        email: email.toLowerCase(),
+        _id: { $ne: id },
+        deletedAt: null
+      });
+      
+      if (existingUser) {
+        return res.status(400).json({ 
+          success: false, 
+          message: 'Email is already in use by another user' 
+        });
+      }
+      
+      user.email = email.toLowerCase();
+    }
+    if (phone !== undefined) user.phone = phone;
+    if (visaType !== undefined) user.visaType = visaType;
+
+    await user.save();
+
+    // Return updated user without sensitive data
+    const updatedUser = await User.findById(id)
+      .select('-password -otp -otpExpiry -resetToken -resetTokenExpiry')
+      .lean();
+
+    res.json({ 
+      success: true, 
+      message: 'User updated successfully',
+      data: updatedUser
+    });
+  } catch (error: any) {
+    console.error('❌ updateUser error:', error);
+    
+    // Handle duplicate key error (unique constraint violation)
+    if (error.code === 11000 && error.keyPattern?.email) {
+      return res.status(400).json({ 
+        success: false, 
+        message: 'Email is already in use by another user' 
+      });
+    }
+    
+    res.status(500).json({ 
+      success: false, 
+      message: 'Failed to update user' 
+    });
+  }
+};

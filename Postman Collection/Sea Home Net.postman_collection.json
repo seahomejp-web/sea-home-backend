@@ -1,0 +1,1622 @@
+{
+	"info": {
+		"_postman_id": "65ece867-a90c-4016-a88a-5a9a8ffb74f2",
+		"name": "Sea Home Net",
+		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+		"_exporter_id": "46682340",
+		"_collection_link": "https://sahan-125093.postman.co/workspace/sahan's-Workspace~1cd7517d-7298-46d0-89e0-6848d18688aa/collection/46682340-65ece867-a90c-4016-a88a-5a9a8ffb74f2?action=share&source=collection_link&creator=46682340"
+	},
+	"item": [
+		{
+			"name": "auth",
+			"item": [
+				{
+					"name": "User Register",
+					"request": {
+						"auth": {
+							"type": "noauth"
+						},
+						"method": "POST",
+						"header": [],
+						"body": {
+							"mode": "raw",
+							"raw": "// {\r\n//   \"email\": \"onezerozero100sl@gmail.com\",\r\n//   \"password\": \"securePassword123\"\r\n// }\r\n{\r\n  \"email\": \"onezerozero100sl@gmail.com\",\r\n  \"password\": \"securePassword123\",\r\n  \"visaType\": \"Working Holiday\",\r\n  \"phone\": \"+819012345678\"\r\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "{{base_url}}/api/auth/register",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"auth",
+								"register"
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Verify OTP",
+					"request": {
+						"auth": {
+							"type": "noauth"
+						},
+						"method": "POST",
+						"header": [],
+						"body": {
+							"mode": "raw",
+							"raw": "{\r\n  \"email\": \"onezerozero100sl@gmail.com\",\r\n  \"otp\": \"419530\"\r\n}\r\n\r\n// {\r\n//   \"email\": \"sachintha123@hotmail.com\",\r\n//   \"otp\": \"666900\"\r\n// }",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "{{base_url}}/api/auth/verify-otp",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"auth",
+								"verify-otp"
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Resend OTP",
+					"request": {
+						"auth": {
+							"type": "noauth"
+						},
+						"method": "POST",
+						"header": [],
+						"body": {
+							"mode": "raw",
+							"raw": "{\r\n  \"email\": \"onezerozero100sl@gmail.com\"\r\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "{{base_url}}/api/auth/resend-otp",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"auth",
+								"resend-otp"
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "User Login",
+					"request": {
+						"auth": {
+							"type": "noauth"
+						},
+						"method": "POST",
+						"header": [],
+						"body": {
+							"mode": "raw",
+							"raw": "{\r\n  \"email\": \"onezerozero100sl@gmail.com\", //admin\r\n  \"password\": \"securePassword123\"\r\n}\r\n\r\n// {\r\n//   \"email\": \"sachintha123@hotmail.com\", //company\r\n//   \"password\": \"securePassword123\"\r\n// }\r\n",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "{{base_url}}/api/auth/login",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"auth",
+								"login"
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Forget Password",
+					"request": {
+						"auth": {
+							"type": "noauth"
+						},
+						"method": "POST",
+						"header": [],
+						"body": {
+							"mode": "raw",
+							"raw": "{\r\n  \"email\": \"onezerozero100sl@gmail.com\"\r\n}\r\n",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "{{base_url}}/api/auth/forgot-password",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"auth",
+								"forgot-password"
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Reset Password",
+					"request": {
+						"auth": {
+							"type": "noauth"
+						},
+						"method": "POST",
+						"header": [],
+						"body": {
+							"mode": "raw",
+							"raw": "{\r\n  \"token\": \"RESET_TOKEN_FROM_EMAIL\",\r\n  \"newPassword\": \"NewSecurePassword123\"\r\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "{{base_url}}/api/auth/forgot-password",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"auth",
+								"forgot-password"
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "User Logout",
+					"request": {
+						"auth": {
+							"type": "noauth"
+						},
+						"method": "POST",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/api/auth/logout",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"auth",
+								"logout"
+							]
+						}
+					},
+					"response": []
+				}
+			]
+		},
+		{
+			"name": "user managment",
+			"item": [
+				{
+					"name": "Company",
+					"item": [
+						{
+							"name": "Apply as Company",
+							"request": {
+								"auth": {
+									"type": "bearer",
+									"bearer": [
+										{
+											"key": "token",
+											"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjY4YWRkNWJiM2U1NGRjMzMyZTFkOGQ2OCIsInJvbGUiOiJhZG1pbiIsImlhdCI6MTc1NjIyMjk4NywiZXhwIjoxNzU2MzA5Mzg3fQ.K7WiuPMc8QN8snCM1rd9-blOiqMySgL2q4W4d_rBQ_E",
+											"type": "string"
+										}
+									]
+								},
+								"method": "POST",
+								"header": [],
+								"body": {
+									"mode": "raw",
+									"raw": "{\r\n  \"name\": \"TopAdz Lanka\",\r\n  \"description\": \"Digital Marketing Agency\",\r\n  \"phone\": \"+94712345678\",\r\n  \"address\": \"Colombo, Sri Lanka\",\r\n  \"website\": \"https://topadz.lk\",\r\n  \"logo\": \"logo.png\"\r\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "{{base_url}}/api/companies/request",
+									"host": [
+										"{{base_url}}"
+									],
+									"path": [
+										"api",
+										"companies",
+										"request"
+									]
+								}
+							},
+							"response": []
+						},
+						{
+							"name": "Update Company",
+							"request": {
+								"auth": {
+									"type": "bearer",
+									"bearer": [
+										{
+											"key": "token",
+											"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjY4YWRkNWJiM2U1NGRjMzMyZTFkOGQ2OCIsInJvbGUiOiJhZG1pbiIsImlhdCI6MTc1NjIyMjk4NywiZXhwIjoxNzU2MzA5Mzg3fQ.K7WiuPMc8QN8snCM1rd9-blOiqMySgL2q4W4d_rBQ_E",
+											"type": "string"
+										}
+									]
+								},
+								"method": "PUT",
+								"header": [],
+								"body": {
+									"mode": "raw",
+									"raw": "{\r\n  \"description\": \"Updated description\",\r\n  \"website\": \"https://newsite.lk\"\r\n}\r\n",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "{{base_url}}/api/companies/update",
+									"host": [
+										"{{base_url}}"
+									],
+									"path": [
+										"api",
+										"companies",
+										"update"
+									]
+								}
+							},
+							"response": []
+						}
+					]
+				},
+				{
+					"name": "Admin",
+					"item": [
+						{
+							"name": "Get Companies (Admin)",
+							"request": {
+								"auth": {
+									"type": "bearer",
+									"bearer": [
+										{
+											"key": "token",
+											"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjY4YWRkNWJiM2U1NGRjMzMyZTFkOGQ2OCIsInJvbGUiOiJhZG1pbiIsImlhdCI6MTc1NjIyMjk4NywiZXhwIjoxNzU2MzA5Mzg3fQ.K7WiuPMc8QN8snCM1rd9-blOiqMySgL2q4W4d_rBQ_E",
+											"type": "string"
+										}
+									]
+								},
+								"method": "GET",
+								"header": [],
+								"url": {
+									"raw": "{{base_url}}/api/companies/",
+									"host": [
+										"{{base_url}}"
+									],
+									"path": [
+										"api",
+										"companies",
+										""
+									]
+								}
+							},
+							"response": []
+						},
+						{
+							"name": "Company Approve (admin only)",
+							"request": {
+								"auth": {
+									"type": "bearer",
+									"bearer": [
+										{
+											"key": "token",
+											"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjY4ODBkNTFlOWQzNjYzZWQyMmExMTA4NiIsInJvbGUiOiJhZG1pbiIsImlhdCI6MTc1MzI3NDIxNSwiZXhwIjoxNzUzMzYwNjE1fQ.Tw8ymMhZRn-KPfJz567_-PAY913utyPNNMmn-mubaDY",
+											"type": "string"
+										}
+									]
+								},
+								"method": "PUT",
+								"header": [],
+								"body": {
+									"mode": "raw",
+									"raw": ""
+								},
+								"url": {
+									"raw": "{{base_url}}/api/companies/688218e7b60ba2f0e406d24f/approve",
+									"host": [
+										"{{base_url}}"
+									],
+									"path": [
+										"api",
+										"companies",
+										"688218e7b60ba2f0e406d24f",
+										"approve"
+									]
+								}
+							},
+							"response": []
+						},
+						{
+							"name": "Company Reject (admin only)",
+							"request": {
+								"auth": {
+									"type": "bearer",
+									"bearer": [
+										{
+											"key": "token",
+											"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjY4ODBkNTFlOWQzNjYzZWQyMmExMTA4NiIsInJvbGUiOiJhZG1pbiIsImlhdCI6MTc1MzI3NDIxNSwiZXhwIjoxNzUzMzYwNjE1fQ.Tw8ymMhZRn-KPfJz567_-PAY913utyPNNMmn-mubaDY",
+											"type": "string"
+										}
+									]
+								},
+								"method": "PUT",
+								"header": [],
+								"body": {
+									"mode": "raw",
+									"raw": ""
+								},
+								"url": {
+									"raw": "{{base_url}}/api/companies/688218e7b60ba2f0e406d24f/reject",
+									"host": [
+										"{{base_url}}"
+									],
+									"path": [
+										"api",
+										"companies",
+										"688218e7b60ba2f0e406d24f",
+										"reject"
+									]
+								}
+							},
+							"response": []
+						},
+						{
+							"name": "Delete user",
+							"request": {
+								"auth": {
+									"type": "bearer",
+									"bearer": [
+										{
+											"key": "token",
+											"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjY4ODBkNTFlOWQzNjYzZWQyMmExMTA4NiIsInJvbGUiOiJhZG1pbiIsImlhdCI6MTc1MzI3NDIxNSwiZXhwIjoxNzUzMzYwNjE1fQ.Tw8ymMhZRn-KPfJz567_-PAY913utyPNNMmn-mubaDY",
+											"type": "string"
+										}
+									]
+								},
+								"method": "DELETE",
+								"header": [],
+								"url": {
+									"raw": "{{base_url}}/api/users/6880d71720dc04248df7561a",
+									"host": [
+										"{{base_url}}"
+									],
+									"path": [
+										"api",
+										"users",
+										"6880d71720dc04248df7561a"
+									]
+								}
+							},
+							"response": []
+						}
+					]
+				},
+				{
+					"name": "General",
+					"item": [
+						{
+							"name": "Get All Users",
+							"request": {
+								"auth": {
+									"type": "bearer",
+									"bearer": [
+										{
+											"key": "token",
+											"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjY4ODBkNTFlOWQzNjYzZWQyMmExMTA4NiIsInJvbGUiOiJhZG1pbiIsImlhdCI6MTc1MzI3NDIxNSwiZXhwIjoxNzUzMzYwNjE1fQ.Tw8ymMhZRn-KPfJz567_-PAY913utyPNNMmn-mubaDY",
+											"type": "string"
+										}
+									]
+								},
+								"method": "GET",
+								"header": [],
+								"url": {
+									"raw": "{{base_url}}/api/users",
+									"host": [
+										"{{base_url}}"
+									],
+									"path": [
+										"api",
+										"users"
+									]
+								}
+							},
+							"response": []
+						}
+					]
+				}
+			]
+		},
+		{
+			"name": "apartments",
+			"item": [
+				{
+					"name": "Public - Get All List Active Apartments",
+					"request": {
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjY4YWRkNWJiM2U1NGRjMzMyZTFkOGQ2OCIsInJvbGUiOiJhZG1pbiIsImlhdCI6MTc1NjIyMjk4NywiZXhwIjoxNzU2MzA5Mzg3fQ.K7WiuPMc8QN8snCM1rd9-blOiqMySgL2q4W4d_rBQ_E",
+									"type": "string"
+								}
+							]
+						},
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/api/apartments?page=1&limit=10&search=tokyo&location=shibuya&minRent=50000&maxRent=150000",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"apartments"
+							],
+							"query": [
+								{
+									"key": "page",
+									"value": "1"
+								},
+								{
+									"key": "limit",
+									"value": "10"
+								},
+								{
+									"key": "search",
+									"value": "tokyo"
+								},
+								{
+									"key": "location",
+									"value": "shibuya"
+								},
+								{
+									"key": "minRent",
+									"value": "50000"
+								},
+								{
+									"key": "maxRent",
+									"value": "150000"
+								}
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Create Apartment (Company/Admin)",
+					"request": {
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjY4YWRkNWJiM2U1NGRjMzMyZTFkOGQ2OCIsInJvbGUiOiJhZG1pbiIsImlhdCI6MTc1NjIyMjk4NywiZXhwIjoxNzU2MzA5Mzg3fQ.K7WiuPMc8QN8snCM1rd9-blOiqMySgL2q4W4d_rBQ_E",
+									"type": "string"
+								}
+							]
+						},
+						"method": "POST",
+						"header": [],
+						"body": {
+							"mode": "formdata",
+							"formdata": [
+								{
+									"key": "title",
+									"value": "Luxury Studio in Shibuya",
+									"type": "text"
+								},
+								{
+									"key": "type",
+									"value": "Studio",
+									"type": "text"
+								},
+								{
+									"key": "description",
+									"value": "Modern studio with balcony",
+									"type": "text"
+								},
+								{
+									"key": "rent",
+									"value": "80000",
+									"type": "text"
+								},
+								{
+									"key": "deposit",
+									"value": "100000",
+									"type": "text"
+								},
+								{
+									"key": "keyMoney",
+									"value": "50000",
+									"type": "text"
+								},
+								{
+									"key": "maintenanceFee",
+									"value": "3000",
+									"type": "text"
+								},
+								{
+									"key": "layout",
+									"value": "1k",
+									"type": "text"
+								},
+								{
+									"key": "bedrooms",
+									"value": "1",
+									"type": "text"
+								},
+								{
+									"key": "area",
+									"value": "25",
+									"type": "text"
+								},
+								{
+									"key": "availableFrom",
+									"value": "2025-09-01",
+									"type": "text"
+								},
+								{
+									"key": "availableTo",
+									"value": "2025-09-01",
+									"type": "text"
+								},
+								{
+									"key": "propertyAddress",
+									"value": "Shibuya, Tokyo",
+									"type": "text"
+								},
+								{
+									"key": "googleMapsUrl",
+									"value": "https://goo.gl/maps/abcxyz",
+									"type": "text"
+								},
+								{
+									"key": "rentItems",
+									"value": "[{\"information\":\"Monthly Rent\",\"price\":120000},{\"information\":\"Maintenance\",\"price\":5000}]",
+									"type": "text"
+								},
+								{
+									"key": "initialCostItems",
+									"value": "[{\"information\":\"Deposit\",\"price\":100000},{\"information\":\"Key Money\",\"price\":50000}]",
+									"type": "text"
+								},
+								{
+									"key": "amenities",
+									"value": "[\"WiFi\", \"Elevator\", \"Furnished\", \"Train Station Nearby\"]",
+									"type": "text"
+								},
+								{
+									"key": "nearbyStations",
+									"value": "[{\"name\":\"Shinjuku\",\"line\":\"JR Yamanote\",\"distanceKm\":1.5,\"walkingMinutes\":10}]",
+									"type": "text"
+								},
+								{
+									"key": "images",
+									"type": "file",
+									"src": [
+										"postman-cloud:///1f0608d3-0f62-4ba0-9f41-aa4bf80e7e7b",
+										"postman-cloud:///1f068909-56c5-46d0-85f5-992edb4a66d3",
+										"postman-cloud:///1f068909-5c72-4100-8b07-7718c9535bea"
+									]
+								},
+								{
+									"key": "visaType",
+									"value": "Student Visa",
+									"type": "text"
+								},
+								{
+									"key": "contactEmail",
+									"value": "contact@agency.jp",
+									"type": "text"
+								},
+								{
+									"key": "agentId",
+									"value": "68add66c3e54dc332e1d8d71",
+									"type": "text"
+								},
+								{
+									"key": "agentName",
+									"value": "Mr. Suzuki",
+									"type": "text"
+								}
+							]
+						},
+						"url": {
+							"raw": "{{base_url}}/api/apartments",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"apartments"
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Update Apartment (Company/Admin)",
+					"request": {
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjY4YWRkNWJiM2U1NGRjMzMyZTFkOGQ2OCIsInJvbGUiOiJhZG1pbiIsImlhdCI6MTc1NjIyMjk4NywiZXhwIjoxNzU2MzA5Mzg3fQ.K7WiuPMc8QN8snCM1rd9-blOiqMySgL2q4W4d_rBQ_E",
+									"type": "string"
+								}
+							]
+						},
+						"method": "PUT",
+						"header": [],
+						"body": {
+							"mode": "formdata",
+							"formdata": [
+								{
+									"key": "rent",
+									"value": "85000",
+									"type": "text"
+								},
+								{
+									"key": "rentItems",
+									"value": "[{\"information\":\"Monthly Rent\",\"price\":85000}]",
+									"type": "text"
+								},
+								{
+									"key": "initialCostItems",
+									"value": "[{\"information\":\"Deposit\",\"price\":10}]",
+									"type": "text"
+								},
+								{
+									"key": "nearbyStations",
+									"value": "[{\"name\":\"Shinjuku\",\"line\":\"JR Yamanote\",\"distanceKm\":1.5,\"walkingMinutes\":10}]",
+									"type": "text"
+								},
+								{
+									"key": "amenities",
+									"value": "[\"WiFi\",\"Elevator\"]",
+									"type": "text"
+								},
+								{
+									"key": "contactEmail",
+									"value": "contactss@agency.jp",
+									"type": "text"
+								}
+							]
+						},
+						"url": {
+							"raw": "{{base_url}}/api/apartments/68addd737eb990bc7670812b",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"apartments",
+								"68addd737eb990bc7670812b"
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Soft Delete - Only Admin",
+					"request": {
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjY4ODBkNTFlOWQzNjYzZWQyMmExMTA4NiIsInJvbGUiOiJhZG1pbiIsImlhdCI6MTc1MzM2MDY3MywiZXhwIjoxNzUzNDQ3MDczfQ.SSo3wiqO0slYHFaHjcyOtBieBlmZn2ZTjsbIQibs4gc",
+									"type": "string"
+								}
+							]
+						},
+						"method": "DELETE",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/api/apartments/68822930cc4a8edd39773938",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"apartments",
+								"68822930cc4a8edd39773938"
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Set Featured Apartment",
+					"request": {
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjY4ODBkNTFlOWQzNjYzZWQyMmExMTA4NiIsInJvbGUiOiJhZG1pbiIsImlhdCI6MTc1MzM2MDY3MywiZXhwIjoxNzUzNDQ3MDczfQ.SSo3wiqO0slYHFaHjcyOtBieBlmZn2ZTjsbIQibs4gc",
+									"type": "string"
+								}
+							]
+						},
+						"method": "PATCH",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/api/apartments/68822960cc4a8edd3977393c/feature",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"apartments",
+								"68822960cc4a8edd3977393c",
+								"feature"
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Get Featured Apartment",
+					"request": {
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjY4ODBkNTFlOWQzNjYzZWQyMmExMTA4NiIsInJvbGUiOiJhZG1pbiIsImlhdCI6MTc1MzM2MDY3MywiZXhwIjoxNzUzNDQ3MDczfQ.SSo3wiqO0slYHFaHjcyOtBieBlmZn2ZTjsbIQibs4gc",
+									"type": "string"
+								}
+							]
+						},
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/api/apartments/featured",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"apartments",
+								"featured"
+							]
+						}
+					},
+					"response": []
+				}
+			]
+		},
+		{
+			"name": "appointments",
+			"item": [
+				{
+					"name": "Create an Appointment (User)",
+					"request": {
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjY4ODBkNTFlOWQzNjYzZWQyMmExMTA4NiIsInJvbGUiOiJhZG1pbiIsImlhdCI6MTc1MzQ1MDEyMSwiZXhwIjoxNzUzNTM2NTIxfQ.LyXuS7QctZow8ItR9YFCr2-ky0ZKEHFasD_0c7iJTPU",
+									"type": "string"
+								}
+							]
+						},
+						"method": "POST",
+						"header": [],
+						"body": {
+							"mode": "raw",
+							"raw": "{\r\n  \"apartmentId\": \"68822937cc4a8edd3977393a\",\r\n  \"date\": \"2025-08-05\",\r\n  \"time\": \"14:30\",\r\n  \"notes\": \"I would like to visit this apartment.\"\r\n}\r\n",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "{{base_url}}/api/appointments",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"appointments"
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Get User's Appointments",
+					"request": {
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjY4ODBkNTFlOWQzNjYzZWQyMmExMTA4NiIsInJvbGUiOiJhZG1pbiIsImlhdCI6MTc1MzU5MjIyMywiZXhwIjoxNzUzNjc4NjIzfQ.qN8TVlO1TjFeng8nX4y11RBw-yu8UIWZuvh8GSZTL_4",
+									"type": "string"
+								}
+							]
+						},
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/api/appointments/me",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"appointments",
+								"me"
+							]
+						}
+					},
+					"response": [
+						{
+							"name": "Get User's Appointments",
+							"originalRequest": {
+								"method": "GET",
+								"header": [],
+								"url": {
+									"raw": "{{base_url}}/api/appointments/me?page=1&limit=10&status=pending",
+									"host": [
+										"{{base_url}}"
+									],
+									"path": [
+										"api",
+										"appointments",
+										"me"
+									],
+									"query": [
+										{
+											"key": "page",
+											"value": "1"
+										},
+										{
+											"key": "limit",
+											"value": "10"
+										},
+										{
+											"key": "status",
+											"value": "pending"
+										}
+									]
+								}
+							},
+							"_postman_previewlanguage": "",
+							"header": [],
+							"cookie": [
+								{
+									"expires": "Invalid Date"
+								}
+							],
+							"body": ""
+						}
+					]
+				},
+				{
+					"name": "Update User's Appointment (Only Pending)",
+					"request": {
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjY4ODBkNTFlOWQzNjYzZWQyMmExMTA4NiIsInJvbGUiOiJhZG1pbiIsImlhdCI6MTc1MzQ1MDEyMSwiZXhwIjoxNzUzNTM2NTIxfQ.LyXuS7QctZow8ItR9YFCr2-ky0ZKEHFasD_0c7iJTPU",
+									"type": "string"
+								}
+							]
+						},
+						"method": "PUT",
+						"header": [],
+						"body": {
+							"mode": "raw",
+							"raw": "{\r\n  \"date\": \"2025-08-06\",\r\n  \"time\": \"16:00\",\r\n  \"notes\": \"Updated appointment details\"\r\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "{{base_url}}/api/appointments/688386aca0f55900a1af203f",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"appointments",
+								"688386aca0f55900a1af203f"
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Company Get Appointments for Its Apartments",
+					"request": {
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjY4ODBkNTFlOWQzNjYzZWQyMmExMTA4NiIsInJvbGUiOiJhZG1pbiIsImlhdCI6MTc1MzQ1MDEyMSwiZXhwIjoxNzUzNTM2NTIxfQ.LyXuS7QctZow8ItR9YFCr2-ky0ZKEHFasD_0c7iJTPU",
+									"type": "string"
+								}
+							]
+						},
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/api/appointments/company",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"appointments",
+								"company"
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Company Confirm Appointment",
+					"request": {
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjY4ODBkNTFlOWQzNjYzZWQyMmExMTA4NiIsInJvbGUiOiJhZG1pbiIsImlhdCI6MTc1MzQ1MDEyMSwiZXhwIjoxNzUzNTM2NTIxfQ.LyXuS7QctZow8ItR9YFCr2-ky0ZKEHFasD_0c7iJTPU",
+									"type": "string"
+								}
+							]
+						},
+						"method": "PUT",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/api/appointments/688386aca0f55900a1af203f/confirm",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"appointments",
+								"688386aca0f55900a1af203f",
+								"confirm"
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Company Cancel Appointment",
+					"request": {
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjY4ODBkNTFlOWQzNjYzZWQyMmExMTA4NiIsInJvbGUiOiJhZG1pbiIsImlhdCI6MTc1MzQ1MDEyMSwiZXhwIjoxNzUzNTM2NTIxfQ.LyXuS7QctZow8ItR9YFCr2-ky0ZKEHFasD_0c7iJTPU",
+									"type": "string"
+								}
+							]
+						},
+						"method": "PUT",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/api/appointments/688386aca0f55900a1af203f/cancel",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"appointments",
+								"688386aca0f55900a1af203f",
+								"cancel"
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Admin Get All Appointments",
+					"request": {
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjY4ODBkNTFlOWQzNjYzZWQyMmExMTA4NiIsInJvbGUiOiJhZG1pbiIsImlhdCI6MTc1MzQ1MDEyMSwiZXhwIjoxNzUzNTM2NTIxfQ.LyXuS7QctZow8ItR9YFCr2-ky0ZKEHFasD_0c7iJTPU",
+									"type": "string"
+								}
+							]
+						},
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/api/appointments/admin/all",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"appointments",
+								"admin",
+								"all"
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Admin Soft Delete Appointment",
+					"request": {
+						"method": "DELETE",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/api/appointments/688386aca0f55900a1af203f",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"appointments",
+								"688386aca0f55900a1af203f"
+							]
+						}
+					},
+					"response": []
+				}
+			]
+		},
+		{
+			"name": "favorite",
+			"item": [
+				{
+					"name": "Add to favorites",
+					"request": {
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjY4ODBkNTFlOWQzNjYzZWQyMmExMTA4NiIsInJvbGUiOiJhZG1pbiIsImlhdCI6MTc1MzU5MjIyMywiZXhwIjoxNzUzNjc4NjIzfQ.qN8TVlO1TjFeng8nX4y11RBw-yu8UIWZuvh8GSZTL_4",
+									"type": "string"
+								}
+							]
+						},
+						"method": "POST",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/api/favorites/68822937cc4a8edd3977393a",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"favorites",
+								"68822937cc4a8edd3977393a"
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Remove from favorites",
+					"request": {
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjY4ODBkNTFlOWQzNjYzZWQyMmExMTA4NiIsInJvbGUiOiJhZG1pbiIsImlhdCI6MTc1MzU5MjIyMywiZXhwIjoxNzUzNjc4NjIzfQ.qN8TVlO1TjFeng8nX4y11RBw-yu8UIWZuvh8GSZTL_4",
+									"type": "string"
+								}
+							]
+						},
+						"method": "DELETE",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/api/favorites/68822937cc4a8edd3977393a",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"favorites",
+								"68822937cc4a8edd3977393a"
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Get my favorites (paginated)",
+					"request": {
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjY4ODBkNTFlOWQzNjYzZWQyMmExMTA4NiIsInJvbGUiOiJhZG1pbiIsImlhdCI6MTc1MzQ1MDEyMSwiZXhwIjoxNzUzNTM2NTIxfQ.LyXuS7QctZow8ItR9YFCr2-ky0ZKEHFasD_0c7iJTPU",
+									"type": "string"
+								}
+							]
+						},
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/api/favorites/me?page=1&limit=10",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"favorites",
+								"me"
+							],
+							"query": [
+								{
+									"key": "page",
+									"value": "1"
+								},
+								{
+									"key": "limit",
+									"value": "10"
+								}
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Check if a single apartment is favorited (optional)",
+					"request": {
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjY4ODBkNTFlOWQzNjYzZWQyMmExMTA4NiIsInJvbGUiOiJhZG1pbiIsImlhdCI6MTc1MzU5MjIyMywiZXhwIjoxNzUzNjc4NjIzfQ.qN8TVlO1TjFeng8nX4y11RBw-yu8UIWZuvh8GSZTL_4",
+									"type": "string"
+								}
+							]
+						},
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/api/favorites/check/6885b1b30971db0eeebc5ec8",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"favorites",
+								"check",
+								"6885b1b30971db0eeebc5ec8"
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Get All Favorite apartments of a specific company",
+					"request": {
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjY4ODBkNTFlOWQzNjYzZWQyMmExMTA4NiIsInJvbGUiOiJhZG1pbiIsImlhdCI6MTc1MzU5MjIyMywiZXhwIjoxNzUzNjc4NjIzfQ.qN8TVlO1TjFeng8nX4y11RBw-yu8UIWZuvh8GSZTL_4",
+									"type": "string"
+								}
+							]
+						},
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/api/favorites/company/688386aca0f55900a1af203f",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"favorites",
+								"company",
+								"688386aca0f55900a1af203f"
+							]
+						}
+					},
+					"response": []
+				}
+			]
+		},
+		{
+			"name": "inquiries",
+			"item": [
+				{
+					"name": "Create an Inquiry",
+					"request": {
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjY4ODBkNTFlOWQzNjYzZWQyMmExMTA4NiIsInJvbGUiOiJhZG1pbiIsImlhdCI6MTc1MzU5MjIyMywiZXhwIjoxNzUzNjc4NjIzfQ.qN8TVlO1TjFeng8nX4y11RBw-yu8UIWZuvh8GSZTL_4",
+									"type": "string"
+								}
+							]
+						},
+						"method": "POST",
+						"header": [],
+						"body": {
+							"mode": "raw",
+							"raw": "{\r\n  \"apartmentId\": \"68822937cc4a8edd3977393a\",\r\n  \"message\": \"I want to know about rent details.\"\r\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "{{base_url}}/api/inquiries",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"inquiries"
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Get My Inquiries",
+					"request": {
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjY4ODBkNTFlOWQzNjYzZWQyMmExMTA4NiIsInJvbGUiOiJhZG1pbiIsImlhdCI6MTc1MzU5MjIyMywiZXhwIjoxNzUzNjc4NjIzfQ.qN8TVlO1TjFeng8nX4y11RBw-yu8UIWZuvh8GSZTL_4",
+									"type": "string"
+								}
+							]
+						},
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/api/inquiries/me",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"inquiries",
+								"me"
+							]
+						}
+					},
+					"response": [
+						{
+							"name": "Get My Inquiries",
+							"originalRequest": {
+								"method": "GET",
+								"header": [],
+								"url": {
+									"raw": "{{base_url}}/api/inquiries/me?status=replied&page=2&limit=5",
+									"host": [
+										"{{base_url}}"
+									],
+									"path": [
+										"api",
+										"inquiries",
+										"me"
+									],
+									"query": [
+										{
+											"key": "status",
+											"value": "replied"
+										},
+										{
+											"key": "page",
+											"value": "2"
+										},
+										{
+											"key": "limit",
+											"value": "5"
+										}
+									]
+								}
+							},
+							"_postman_previewlanguage": "",
+							"header": [],
+							"cookie": [
+								{
+									"expires": "Invalid Date"
+								}
+							],
+							"body": ""
+						}
+					]
+				},
+				{
+					"name": "Company Inquiries",
+					"request": {
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjY4ODBkNTFlOWQzNjYzZWQyMmExMTA4NiIsInJvbGUiOiJhZG1pbiIsImlhdCI6MTc1MzU5MjIyMywiZXhwIjoxNzUzNjc4NjIzfQ.qN8TVlO1TjFeng8nX4y11RBw-yu8UIWZuvh8GSZTL_4",
+									"type": "string"
+								}
+							]
+						},
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/api/inquiries/company",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"inquiries",
+								"company"
+							]
+						}
+					},
+					"response": [
+						{
+							"name": "Company Inquiries",
+							"originalRequest": {
+								"method": "GET",
+								"header": [],
+								"url": {
+									"raw": "{{base_url}}/api/inquiries/company?status=closed&page=1&limit=10",
+									"host": [
+										"{{base_url}}"
+									],
+									"path": [
+										"api",
+										"inquiries",
+										"company"
+									],
+									"query": [
+										{
+											"key": "status",
+											"value": "closed"
+										},
+										{
+											"key": "page",
+											"value": "1"
+										},
+										{
+											"key": "limit",
+											"value": "10"
+										}
+									]
+								}
+							},
+							"_postman_previewlanguage": "",
+							"header": [],
+							"cookie": [
+								{
+									"expires": "Invalid Date"
+								}
+							],
+							"body": ""
+						}
+					]
+				},
+				{
+					"name": "Update Status (Admin/Company)",
+					"request": {
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjY4ODBkNTFlOWQzNjYzZWQyMmExMTA4NiIsInJvbGUiOiJhZG1pbiIsImlhdCI6MTc1MzU5MjIyMywiZXhwIjoxNzUzNjc4NjIzfQ.qN8TVlO1TjFeng8nX4y11RBw-yu8UIWZuvh8GSZTL_4",
+									"type": "string"
+								}
+							]
+						},
+						"method": "PUT",
+						"header": [],
+						"body": {
+							"mode": "raw",
+							"raw": "{ \r\n    \"status\": \"replied\" \r\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "{{base_url}}/api/inquiries/6885b88ecc69d51e215b9be4/status",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"inquiries",
+								"6885b88ecc69d51e215b9be4",
+								"status"
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Delete Inquiry (Admin)",
+					"request": {
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjY4ODBkNTFlOWQzNjYzZWQyMmExMTA4NiIsInJvbGUiOiJhZG1pbiIsImlhdCI6MTc1MzU5MjIyMywiZXhwIjoxNzUzNjc4NjIzfQ.qN8TVlO1TjFeng8nX4y11RBw-yu8UIWZuvh8GSZTL_4",
+									"type": "string"
+								}
+							]
+						},
+						"method": "DELETE",
+						"header": [],
+						"body": {
+							"mode": "raw",
+							"raw": "{ \r\n    \"status\": \"replied\" \r\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/api/inquiries/6885b88ecc69d51e215b9be4",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"inquiries",
+								"6885b88ecc69d51e215b9be4"
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Get All Inquiries (Admin with Filters & Pagination)",
+					"request": {
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjY4ODBkNTFlOWQzNjYzZWQyMmExMTA4NiIsInJvbGUiOiJhZG1pbiIsImlhdCI6MTc1MzU5MjIyMywiZXhwIjoxNzUzNjc4NjIzfQ.qN8TVlO1TjFeng8nX4y11RBw-yu8UIWZuvh8GSZTL_4",
+									"type": "string"
+								}
+							]
+						},
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/api/inquiries/admin/all?status=pending&page=1&limit=5",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"inquiries",
+								"admin",
+								"all"
+							],
+							"query": [
+								{
+									"key": "status",
+									"value": "pending"
+								},
+								{
+									"key": "page",
+									"value": "1"
+								},
+								{
+									"key": "limit",
+									"value": "5"
+								}
+							]
+						}
+					},
+					"response": []
+				}
+			]
+		},
+		{
+			"name": "New Request",
+			"request": {
+				"method": "GET",
+				"header": []
+			},
+			"response": []
+		}
+	],
+	"event": [
+		{
+			"listen": "prerequest",
+			"script": {
+				"type": "text/javascript",
+				"packages": {},
+				"exec": [
+					""
+				]
+			}
+		},
+		{
+			"listen": "test",
+			"script": {
+				"type": "text/javascript",
+				"packages": {},
+				"exec": [
+					""
+				]
+			}
+		}
+	],
+	"variable": [
+		{
+			"key": "base_url",
+			"value": "http://localhost:5000",
+			"type": "string"
+		}
+	]
+}

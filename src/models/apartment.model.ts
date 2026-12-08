@@ -1,0 +1,163 @@
+// import mongoose, { Schema, Document } from 'mongoose';
+
+// interface RentItem {
+//   information: string;
+//   price: number;
+// }
+
+// export interface IApartment extends Document {
+//   title: string;
+//   description: string;
+//   rent: number;
+//   deposit: number;
+//   keyMoney: number;
+//   maintenanceFee: number;
+//   size: number;
+//   layout: string;
+//   furnished: boolean;
+//   visaFriendly: boolean;
+//   petFriendly: boolean;
+//   noGuarantor: boolean;
+//   isFeatured: boolean,
+//   location: string;
+//   latitude?: number;
+//   longitude?: number;
+//   images: string[];
+//   amenities: string[];
+//   rentItems: RentItem[];
+//   initialCostItems: RentItem[];
+//   company: mongoose.Types.ObjectId;
+//   status: 'active' | 'rejected';
+//   deletedAt?: Date;
+// }
+
+// const ApartmentSchema = new Schema<IApartment>({
+//   title: { type: String, required: true },
+//   description: { type: String, required: true },
+//   rent: { type: Number, required: true },
+//   deposit: { type: Number, default: 0 },
+//   keyMoney: { type: Number, default: 0 },
+//   maintenanceFee: { type: Number, default: 0 },
+//   size: { type: Number, required: true },
+//   layout: { type: String, required: true },
+//   furnished: { type: Boolean, default: false },
+//   visaFriendly: { type: Boolean, default: false },
+//   petFriendly: { type: Boolean, default: false },
+//   noGuarantor: { type: Boolean, default: false },
+//   isFeatured: { type: Boolean, default: false },
+//   location: { type: String, required: true },
+//   latitude: Number,
+//   longitude: Number,
+//   images: { type: [String], default: [] },
+//   amenities: { type: [String], default: [] },
+//   rentItems: [{
+//     information: { type: String, required: true },
+//     price: { type: Number, required: true }
+//   }],
+//   initialCostItems: [{
+//     information: { type: String, required: true },
+//     price: { type: Number, required: true }
+//   }],
+//   company: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+//   status: { type: String, enum: ['active', 'rejected'], default: 'active' },
+//   deletedAt: { type: Date, default: null },
+// }, { timestamps: true });
+
+// export default mongoose.model<IApartment>('Apartment', ApartmentSchema);
+
+import mongoose, { Schema, Document } from 'mongoose';
+
+interface CostItem {
+  information: string;
+  price: number;
+}
+
+interface NearbyStation {
+  name: string;
+  line?: string;
+  distanceKm: number;
+  walkingMinutes: number;
+}
+
+export interface IApartment extends Document {
+  title: string;
+  type: string;
+  description: string;
+  rent: number;
+  deposit: number;
+  keyMoney: number;
+  maintenanceFee: number;
+  rentItems: CostItem[];
+  initialCostItems: CostItem[];
+  layout: string;
+  bedrooms: number;
+  area: number;
+  availableFrom: Date;
+  availableTo?: Date;
+  propertyAddress: string;
+  location: string;
+  googleMapsUrl?: string;
+  nearbyStations: NearbyStation[];
+  amenities: string[];
+  visaType: string;
+  isFeatured: boolean;
+  latitude?: number;
+  longitude?: number;
+  images: string[];
+  company: mongoose.Types.ObjectId;
+  status: 'active' | 'rejected' | 'applied' | 'sold';
+  contactEmail?: string;
+  contactPhone?: string;
+  agentName?: string;
+  roomNumbers?: string[];
+  additionalDetails?: string;
+  deletedAt?: Date;
+}
+
+const ApartmentSchema = new Schema<IApartment>({
+  title: { type: String, required: true },
+  type: { type: String, required: true },
+  description: { type: String, required: true },
+  rent: { type: Number, required: true },
+  deposit: { type: Number, default: 0 },
+  keyMoney: { type: Number, default: 0 },
+  maintenanceFee: { type: Number, default: 0 },
+  rentItems: [{
+    information: { type: String, required: true },
+    price: { type: Number, required: true }
+  }],
+  initialCostItems: [{
+    information: { type: String, required: true },
+    price: { type: Number, required: true }
+  }],
+  layout: { type: String, required: true },
+  bedrooms: { type: Number, required: true },
+  area: { type: Number, required: true },
+  availableFrom: { type: Date, required: true },
+  availableTo: { type: Date },
+  propertyAddress: { type: String, required: true },
+  location: { type: String, required: true },
+  googleMapsUrl: { type: String },
+  nearbyStations: [{
+    name: { type: String, required: true },
+    line: { type: String },
+    distanceKm: { type: Number, required: true },
+    walkingMinutes: { type: Number, required: true },
+  }],
+  amenities: { type: [String], default: [] },
+  visaType: { type: String },
+  isFeatured: { type: Boolean, default: false },
+  latitude: Number,
+  longitude: Number,
+  images: { type: [String], default: [] },
+  contactEmail: { type: String },
+  contactPhone: { type: String },
+  agentName: { type: String },
+  roomNumbers: { type: [String], default: [] },
+  additionalDetails: { type: String },
+  company: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+  status: { type: String, enum: ['active', 'rejected', 'applied', 'sold'], default: 'active' },
+  deletedAt: { type: Date, default: null },
+}, { timestamps: true });
+
+export default mongoose.model<IApartment>('Apartment', ApartmentSchema);

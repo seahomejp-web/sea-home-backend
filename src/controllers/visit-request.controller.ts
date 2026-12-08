@@ -1,0 +1,470 @@
+import { RequestHandler } from 'express';
+import VisitRequest from '../models/visit-request.model';
+import Apartment from '../models/apartment.model';
+import User from '../models/user.model';
+import { getSocketIO } from '../utils/socket';
+
+/**
+ * USER: create a visit request for a selected apartment
+ * Notifies company & admin in real time
+ */
+export const createVisitRequest: RequestHandler = async (req, res) => {
+  try {
+    if (!req.user) return res.status(401).json({ message: 'Unauthorized' });
+
+    const { apartmentId, apartmentTitle, apartmentLocation, preferredDate, preferredTime, additionalNotes } = req.body;
+    const userId = req.user.id;
+
+    console.log('🔍 Creating visit request:', {
+      apartmentId,
+      apartmentTitle,
+      apartmentLocation,
+      preferredDate,
+      preferredTime,
+      userId
+    });
+
+    // Validate required fields
+    if (!apartmentId || !apartmentTitle || !apartmentLocation || !preferredDate || !preferredTime) {
+      return res.status(400).json({ 
+        message: 'Missing required fields',
+        required: ['apartmentId', 'apartmentTitle', 'apartmentLocation', 'preferredDate', 'preferredTime']
+      });
+    }
+
+    // Get user details
+    const user = await User.findById(userId);
+    if (!user) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+
+    // Apartment validation
+    const apartment = await Apartment.findById(apartmentId).populate('company', 'id email name role');
+    if (!apartment || apartment.deletedAt) {
+      return res.status(404).json({ message: 'Apartment not found' });
+    }
+
+    console.log('✅ Apartment found:', {
+      id: apartment._id,
+      title: apartment.title,
+      location: apartment.location,
+      propertyAddress: apartment.propertyAddress
+    });
+
+    // Create visit request
+    const visitRequest = await VisitRequest.create({
+      apartmentId: apartment._id,
+      apartmentTitle,
+      apartmentLocation,
+      userId: user._id,
+      userName: user.name,
+      userEmail: user.email,
+      userPhone: user.phone || 'N/A',
+      preferredDate,
+      preferredTime,
+      additionalNotes,
+      status: 'pending',
+      companyId: apartment.company,
+      companyName: (apartment.company as any)?.name || 'Unknown Company'
+    });
+
+    // Real-time notifications
+    const io = getSocketIO();
+    io.emit('notification', {
+      type: 'visit_request_created',
+      to: ['admin', 'company'],
+      companyId: apartment.company,
+      userId,
+      visitRequestId: visitRequest._id,
+      message: `New visit request created for apartment ${apartment.title}`,
+    });
+
+    res.status(201).json({ success: true, data: visitRequest, message: 'Visit request created successfully' });
+  } catch (err: any) {
+    console.error('❌ createVisitRequest error:', err.message || err);
+    console.error('❌ Error details:', err);
+    
+    // Handle specific MongoDB validation errors
+    if (err.name === 'ValidationError') {
+      const validationErrors = Object.values(err.errors).map((error: any) => error.message);
+      return res.status(400).json({ 
+        message: 'Validation error', 
+        errors: validationErrors 
+      });
+    }
+    
+    // Handle duplicate key errors
+    if (err.code === 11000) {
+      return res.status(400).json({ 
+        message: 'Duplicate visit request found' 
+      });
+    }
+    
+    res.status(500).json({ 
+      message: 'Failed to create visit request',
+      error: process.env.NODE_ENV === 'development' ? err.message : 'Internal server error'
+    });
+  }
+};
+
+/**
+ * USER: get his own visit requests
+ */
+export const getMyVisitRequests: RequestHandler = async (req, res) => {
+  try {
+    if (!req.user) return res.status(401).json({ message: 'Unauthorized' });
+
+    // Filter out soft-deleted visit requests
+    const visitRequests = await VisitRequest.find({ 
+      userId: req.user.id,
+      deletedAt: null
+    }).sort({ createdAt: -1 });
+
+    res.json({ success: true, data: visitRequests });
+  } catch (err: any) {
+    console.error('getMyVisitRequests error:', err.message || err);
+    res.status(500).json({ message: 'Failed to fetch visit requests' });
+  }
+};
+
+/**
+ * COMPANY: get visit requests for apartments owned by the company
+ */
+export const getCompanyVisitRequests: RequestHandler = async (req, res) => {
+  try {
+    if (!req.user || req.user.role !== 'company') {
+      return res.status(403).json({ message: 'Company access only' });
+    }
+
+    const visitRequests = await VisitRequest.find({ 
+      companyId: req.user.id
+    }).sort({ createdAt: -1 });
+
+    res.json({ success: true, data: visitRequests });
+  } catch (err: any) {
+    console.error('getCompanyVisitRequests error:', err.message || err);
+    res.status(500).json({ message: 'Failed to fetch visit requests' });
+  }
+};
+
+/**
+ * ADMIN: get all visit requests
+ */
+export const getAllVisitRequests: RequestHandler = async (req, res) => {
+  try {
+    console.log('🔍 getAllVisitRequests called, user:', req.user ? { id: req.user.id, role: req.user.role } : 'no user');
+    
+    if (!req.user || req.user.role !== 'admin') {
+      console.warn('⚠️ Unauthorized access attempt to getAllVisitRequests');
+      return res.status(403).json({ success: false, message: 'Admin access only' });
+    }
+
+    // Filter out soft-deleted visit requests
+    const visitRequests = await VisitRequest.find({ deletedAt: null })
+      .sort({ createdAt: -1 })
+      .lean();
+
+    console.log(`✅ Found ${visitRequests.length} visit requests`);
+    
+    res.json({ success: true, data: visitRequests });
+  } catch (err: any) {
+    console.error('❌ getAllVisitRequests error:', err.message || err);
+    console.error('❌ Error stack:', err.stack);
+    res.status(500).json({ success: false, message: 'Failed to fetch visit requests', error: err.message });
+  }
+};
+
+/**
+ * COMPANY/ADMIN: confirm a visit request
+ * Notifies the user in real time
+ */
+export const confirmVisitRequest: RequestHandler = async (req, res) => {
+  try {
+    if (!req.user || (req.user.role !== 'company' && req.user.role !== 'admin')) {
+      return res.status(403).json({ message: 'Company or Admin access only' });
+    }
+
+    const { id } = req.params;
+    const visitRequest = await VisitRequest.findById(id);
+    if (!visitRequest || visitRequest.deletedAt) {
+      return res.status(404).json({ message: 'Visit request not found' });
+    }
+
+    // If company, enforce ownership
+    if (req.user.role === 'company') {
+      if (visitRequest.companyId?.toString() !== req.user.id) {
+        return res.status(403).json({ message: 'Not authorized to confirm this visit request' });
+      }
+    }
+
+    visitRequest.status = 'confirmed';
+    await visitRequest.save();
+
+    // Notify user & admin
+    const io = getSocketIO();
+    io.emit('notification', {
+      type: 'visit_request_confirmed',
+      to: ['user', 'admin'],
+      userId: visitRequest.userId,
+      visitRequestId: visitRequest._id,
+      message: 'Your visit request has been confirmed',
+    });
+
+    res.json({ success: true, data: visitRequest, message: 'Visit request confirmed' });
+  } catch (err: any) {
+    console.error('confirmVisitRequest error:', err.message || err);
+    res.status(500).json({ message: 'Failed to confirm visit request' });
+  }
+};
+
+/**
+ * COMPANY/ADMIN: cancel a visit request
+ */
+export const cancelVisitRequest: RequestHandler = async (req, res) => {
+  try {
+    if (!req.user || (req.user.role !== 'company' && req.user.role !== 'admin')) {
+      return res.status(403).json({ message: 'Company or Admin access only' });
+    }
+
+    const { id } = req.params;
+    const visitRequest = await VisitRequest.findById(id);
+    if (!visitRequest || visitRequest.deletedAt) {
+      return res.status(404).json({ message: 'Visit request not found' });
+    }
+
+    // If company, enforce ownership
+    if (req.user.role === 'company') {
+      if (visitRequest.companyId?.toString() !== req.user.id) {
+        return res.status(403).json({ message: 'Not authorized to cancel this visit request' });
+      }
+    }
+
+    visitRequest.status = 'cancelled';
+    await visitRequest.save();
+
+    // Notify user & admin
+    const io = getSocketIO();
+    io.emit('notification', {
+      type: 'visit_request_cancelled',
+      to: ['user', 'admin'],
+      userId: visitRequest.userId,
+      visitRequestId: visitRequest._id,
+      message: 'Your visit request has been cancelled',
+    });
+
+    res.json({ success: true, data: visitRequest, message: 'Visit request cancelled' });
+  } catch (err: any) {
+    console.error('cancelVisitRequest error:', err.message || err);
+    res.status(500).json({ message: 'Failed to cancel visit request' });
+  }
+};
+
+/**
+ * COMPANY/ADMIN: mark visit request as completed
+ */
+export const completeVisitRequest: RequestHandler = async (req, res) => {
+  try {
+    if (!req.user || (req.user.role !== 'company' && req.user.role !== 'admin')) {
+      return res.status(403).json({ message: 'Company or Admin access only' });
+    }
+
+    const { id } = req.params;
+    const visitRequest = await VisitRequest.findById(id);
+    if (!visitRequest || visitRequest.deletedAt) {
+      return res.status(404).json({ message: 'Visit request not found' });
+    }
+
+    // If company, enforce ownership
+    if (req.user.role === 'company') {
+      if (visitRequest.companyId?.toString() !== req.user.id) {
+        return res.status(403).json({ message: 'Not authorized to complete this visit request' });
+      }
+    }
+
+    visitRequest.status = 'completed';
+    await visitRequest.save();
+
+    // Notify user & admin
+    const io = getSocketIO();
+    io.emit('notification', {
+      type: 'visit_request_completed',
+      to: ['user', 'admin'],
+      userId: visitRequest.userId,
+      visitRequestId: visitRequest._id,
+      message: 'Your visit request has been marked as completed',
+    });
+
+    res.json({ success: true, data: visitRequest, message: 'Visit request completed' });
+  } catch (err: any) {
+    console.error('completeVisitRequest error:', err.message || err);
+    res.status(500).json({ message: 'Failed to complete visit request' });
+  }
+};
+
+/**
+ * Update visit request status (generic method)
+ */
+export const updateVisitRequestStatus: RequestHandler = async (req, res) => {
+  try {
+    if (!req.user || (req.user.role !== 'company' && req.user.role !== 'admin')) {
+      return res.status(403).json({ message: 'Company or Admin access only' });
+    }
+
+    const { id } = req.params;
+    const { status } = req.body;
+
+    if (!['pending', 'confirmed', 'cancelled', 'completed'].includes(status)) {
+      return res.status(400).json({ message: 'Invalid status' });
+    }
+
+    const visitRequest = await VisitRequest.findById(id);
+    if (!visitRequest || visitRequest.deletedAt) {
+      return res.status(404).json({ message: 'Visit request not found' });
+    }
+
+    // If company, enforce ownership
+    if (req.user.role === 'company') {
+      if (visitRequest.companyId?.toString() !== req.user.id) {
+        return res.status(403).json({ message: 'Not authorized to update this visit request' });
+      }
+    }
+
+    visitRequest.status = status;
+    await visitRequest.save();
+
+    // Notify user & admin
+    const io = getSocketIO();
+    io.emit('notification', {
+      type: 'visit_request_status_updated',
+      to: ['user', 'admin'],
+      userId: visitRequest.userId,
+      visitRequestId: visitRequest._id,
+      message: `Your visit request status has been updated to ${status}`,
+    });
+
+    res.json({ success: true, data: visitRequest, message: 'Visit request status updated' });
+  } catch (err: any) {
+    console.error('updateVisitRequestStatus error:', err.message || err);
+    res.status(500).json({ message: 'Failed to update visit request status' });
+  }
+};
+
+/**
+ * Get visit request by ID
+ */
+export const getVisitRequestById: RequestHandler = async (req, res) => {
+  try {
+    if (!req.user) return res.status(401).json({ message: 'Unauthorized' });
+
+    const { id } = req.params;
+    const visitRequest = await VisitRequest.findById(id);
+    
+    if (!visitRequest || visitRequest.deletedAt) {
+      return res.status(404).json({ message: 'Visit request not found' });
+    }
+
+    // Check access permissions
+    if (req.user.role === 'user' && visitRequest.userId.toString() !== req.user.id) {
+      return res.status(403).json({ message: 'Not authorized to view this visit request' });
+    }
+
+    if (req.user.role === 'company' && visitRequest.companyId?.toString() !== req.user.id) {
+      return res.status(403).json({ message: 'Not authorized to view this visit request' });
+    }
+
+    res.json({ success: true, data: visitRequest });
+  } catch (err: any) {
+    console.error('getVisitRequestById error:', err.message || err);
+    res.status(500).json({ message: 'Failed to fetch visit request' });
+  }
+};
+
+/**
+ * Get visit requests for a specific apartment
+ */
+export const getApartmentVisitRequests: RequestHandler = async (req, res) => {
+  try {
+    if (!req.user) return res.status(401).json({ message: 'Unauthorized' });
+
+    const { apartmentId } = req.params;
+    
+    // Verify apartment exists and user has access
+    const apartment = await Apartment.findById(apartmentId);
+    if (!apartment || apartment.deletedAt) {
+      return res.status(404).json({ message: 'Apartment not found' });
+    }
+
+    // Check access permissions
+    if (req.user.role === 'user') {
+      // Users can only see their own visit requests for this apartment
+      const visitRequests = await VisitRequest.find({
+        apartmentId,
+        userId: req.user.id
+      }).sort({ createdAt: -1 });
+      
+      return res.json({ success: true, data: visitRequests });
+    }
+
+    if (req.user.role === 'company') {
+      // Companies can only see visit requests for their own apartments
+      if (apartment.company.toString() !== req.user.id) {
+        return res.status(403).json({ message: 'Not authorized to view visit requests for this apartment' });
+      }
+      
+      const visitRequests = await VisitRequest.find({
+        apartmentId
+      }).sort({ createdAt: -1 });
+      
+      return res.json({ success: true, data: visitRequests });
+    }
+
+    if (req.user.role === 'admin') {
+      // Admins can see all visit requests
+      const visitRequests = await VisitRequest.find({
+        apartmentId
+      }).sort({ createdAt: -1 });
+      
+      return res.json({ success: true, data: visitRequests });
+    }
+
+    res.status(403).json({ message: 'Access denied' });
+  } catch (err: any) {
+    console.error('getApartmentVisitRequests error:', err.message || err);
+    res.status(500).json({ message: 'Failed to fetch apartment visit requests' });
+  }
+};
+
+/**
+ * ADMIN/USER: delete visit request (soft delete)
+ * Users can delete their own visit requests, admins can delete any
+ */
+export const deleteVisitRequest: RequestHandler = async (req, res) => {
+  try {
+    if (!req.user) {
+      return res.status(401).json({ message: 'Authentication required' });
+    }
+
+    const { id } = req.params;
+    const visitRequest = await VisitRequest.findById(id);
+    
+    if (!visitRequest || visitRequest.deletedAt) {
+      return res.status(404).json({ message: 'Visit request not found' });
+    }
+
+    // Check authorization: admin can delete any, users can only delete their own
+    if (req.user.role !== 'admin') {
+      // For non-admin users, verify ownership
+      if (visitRequest.userId.toString() !== req.user.id) {
+        return res.status(403).json({ message: 'Not authorized to delete this visit request' });
+      }
+    }
+
+    visitRequest.deletedAt = new Date();
+    await visitRequest.save();
+
+    res.json({ success: true, message: 'Visit request deleted successfully' });
+  } catch (err: any) {
+    console.error('deleteVisitRequest error:', err.message || err);
+    res.status(500).json({ message: 'Failed to delete visit request' });
+  }
+};

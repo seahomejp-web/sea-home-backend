@@ -1,0 +1,10 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const admin_controller_1 = require("../controllers/admin.controller");
+const auth_1 = require("../middleware/auth");
+const router = (0, express_1.Router)();
+router.put('/approve-company/:userId', auth_1.authMiddleware, auth_1.isAdmin, admin_controller_1.approveCompanyRole);
+router.put('/update-user-role/:userId', auth_1.authMiddleware, auth_1.isAdmin, admin_controller_1.updateUserRole);
+router.delete('/permanently-delete-user/:userId', auth_1.authMiddleware, auth_1.isAdmin, admin_controller_1.permanentlyDeleteUser);
+exports.default = router;
