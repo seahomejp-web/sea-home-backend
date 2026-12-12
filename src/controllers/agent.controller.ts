@@ -1,6 +1,5 @@
 import { Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
-import jwt from 'jsonwebtoken';
 import mongoose from 'mongoose';
 import User from '../models/user.model';
 import PropertyRequest from '../models/property-request.model';
@@ -8,6 +7,9 @@ import HomepagePropertyRequest from '../models/homepage-property-request.model';
 import { uploadToLocal } from '../utils/uploadToLocal';
 import { appendClientToGoogleSheet } from '../integrations/googleSheetsWebhook';
 import config from '../config/environment.config';
+import crypto from 'crypto';
+import AuthSession from '../models/auth-session.model';
+import { createAuthCredentials } from '../services/auth-token.service';
 
 // Agent registration
 export const agentRegister = async (req: Request, res: Response) => {
@@ -80,21 +82,31 @@ export const agentLogin = async (req: Request, res: Response) => {
       return res.status(401).json({ success: false, message: 'Invalid credentials' });
     }
 
-    // Generate JWT token
-    const token = jwt.sign(
-      { 
-        userId: agent._id, 
-        email: agent.email, 
-        role: agent.role 
-      },
-      config.JWT_SECRET,
-      { expiresIn: '7d' }
-    );
+    const sessionId = crypto.randomUUID();
+    const credentials = createAuthCredentials({
+      userId: String(agent._id),
+      role: agent.role,
+      tokenVersion: Number(agent.tokenVersion || 0),
+      sessionId,
+      secret: config.JWT_SECRET,
+    });
+    await AuthSession.create({
+      userId: agent._id,
+      sessionId,
+      refreshTokenHash: credentials.refreshTokenHash,
+      active: true,
+      expiresAt: credentials.refreshExpiresAt,
+      lastUsedAt: new Date(),
+      userAgent: String(req.headers['user-agent'] || ''),
+      ipAddress: String(req.ip || ''),
+    });
 
     res.json({
       success: true,
       message: 'Agent login successful',
-      token,
+      token: credentials.accessToken,
+      accessToken: credentials.accessToken,
+      refreshToken: credentials.refreshToken,
       agent: {
         _id: agent._id,
         name: agent.name,

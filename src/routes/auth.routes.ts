@@ -10,10 +10,6 @@ import {
   verifyOtp,
   sendPhoneOtp,
   verifyPhoneOtp,
-  debugUserStatus,
-  testBackend,
-  testEmailVerification,
-  testLoginWithUnverifiedUser,
   googleAuth,
   refresh,
   logoutAll,
@@ -33,9 +29,5 @@ router.post('/resend-otp', resendOtp);
 router.post('/send-phone-otp', authMiddleware, sendPhoneOtp);
 router.post('/verify-phone-otp', authMiddleware, verifyPhoneOtp);
 router.post('/google', googleAuth);
-router.post('/debug-user-status', debugUserStatus);
-router.get('/test-backend', testBackend);
-router.get('/test-email-verification', testEmailVerification);
-router.post('/test-login-unverified', testLoginWithUnverifiedUser);
 
 export default router;

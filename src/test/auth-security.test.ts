@@ -9,8 +9,19 @@ import {
   rotateRefreshTokenHash,
 } from '../services/auth-token.service';
 import { hashOtp, verifyOtp } from '../services/otp.service';
+import authRoutes from '../routes/auth.routes';
 
 describe('authentication persistence contracts', () => {
+  it('does not expose legacy debug or test-auth endpoints', () => {
+    const paths = (authRoutes.stack as any[])
+      .filter((layer: any) => layer.route)
+      .map((layer: any) => layer.route.path);
+
+    expect(paths).not.toContain('/debug-user-status');
+    expect(paths).not.toContain('/test-backend');
+    expect(paths).not.toContain('/test-email-verification');
+    expect(paths).not.toContain('/test-login-unverified');
+  });
   it('creates distinct access and refresh tokens for a persisted session', () => {
     const credentials = createAuthCredentials({
       userId: '507f1f77bcf86cd799439011',

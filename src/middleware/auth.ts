@@ -6,6 +6,7 @@ import mongoose from 'mongoose';
 import AuthSession from '../models/auth-session.model';
 import TokenBlacklist from '../models/token-blacklist.model';
 import User from '../models/user.model';
+import FurnitureVendor from '../models/furniture-vendor.model';
 
 // Extend Express Request interface to include user
 declare global {
@@ -53,7 +54,7 @@ export const authMiddleware = async (req: Request, res: Response, next: NextFunc
       return;
     }
 
-    const [blacklisted, session, user] = await Promise.all([
+    const [blacklisted, session] = await Promise.all([
       TokenBlacklist.exists({ jti: decoded.jti }),
       AuthSession.findOne({
         sessionId: decoded.sid,
@@ -61,21 +62,41 @@ export const authMiddleware = async (req: Request, res: Response, next: NextFunc
         active: true,
         expiresAt: { $gt: new Date() },
       }),
-      User.findById(decoded.id).select('role isVerified deletedAt tokenVersion'),
     ]);
 
-    if (blacklisted || !session || !user || user.deletedAt) {
+    if (blacklisted || !session) {
       res.status(401).json({ success: false, message: 'Invalid or expired token' });
       return;
+    }
+
+    let account: any;
+    if (decoded.role === 'furniture_vendor') {
+      account = await FurnitureVendor.findById(decoded.id).select('isVerified isActive');
+      if (!account || !account.isActive || !account.isVerified) {
+        res.status(401).json({ success: false, message: 'Invalid or expired token' });
+        return;
+      }
+    } else {
+      account = await User.findById(decoded.id).select('role isVerified deletedAt tokenVersion');
+      if (!account || account.deletedAt) {
+        res.status(401).json({ success: false, message: 'Invalid or expired token' });
+        return;
+      }
     }
 
     const tokenVersion = Number(decoded.tokenVersion ?? 0);
-    if (tokenVersion !== Number(user.tokenVersion || 0)) {
+    const accountTokenVersion = decoded.role === 'furniture_vendor'
+      ? 0
+      : Number(account.tokenVersion || 0);
+    if (tokenVersion !== accountTokenVersion) {
       res.status(401).json({ success: false, message: 'Invalid or expired token' });
       return;
     }
 
-    if (decoded.role !== user.role) {
+    const accountRole = decoded.role === 'furniture_vendor'
+      ? 'furniture_vendor'
+      : account.role;
+    if (decoded.role !== accountRole) {
       res.status(401).json({ success: false, message: 'Invalid or expired token' });
       return;
     }

@@ -11,6 +11,7 @@ import AuthSession from '../models/auth-session.model';
 import TokenBlacklist from '../models/token-blacklist.model';
 import { createAuthCredentials, hashRefreshToken, isValidObjectId } from '../services/auth-token.service';
 import { generateOtp, hashOtp, verifyOtp as verifyOtpHash } from '../services/otp.service';
+import FurnitureVendor from '../models/furniture-vendor.model';
 
 // Utility: normalize and decode email from clients that may send URL-encoded values
 const normalizeEmail = (raw: unknown): string => {
@@ -533,16 +534,21 @@ export const logoutAll = async (req: Request, res: Response) => {
       return res.status(400).json({ success: false, message: 'Invalid user session' });
     }
 
-    await Promise.all([
+    const revoke = [
       AuthSession.updateMany(
         { userId: payload.id, active: true },
         { $set: { active: false, revokedAt: new Date() } }
       ),
-      User.updateOne(
-        { _id: payload.id },
-        { $inc: { tokenVersion: 1 } }
-      ),
-    ]);
+    ] as any[];
+    if (payload.role !== 'furniture_vendor') {
+      revoke.push(
+        User.updateOne(
+          { _id: payload.id },
+          { $inc: { tokenVersion: 1 } }
+        )
+      );
+    }
+    await Promise.all(revoke);
 
     return res.clearCookie('token').json({ success: true, message: 'Logged out from all devices' });
   } catch (error) {
@@ -583,20 +589,39 @@ export const refresh = async (req: Request, res: Response) => {
       return res.status(401).json({ success: false, message: 'Refresh token has been revoked or reused' });
     }
 
-    const user = await User.findById(decoded.id).select('role isVerified deletedAt tokenVersion');
+    let account: any;
+    let accountRole = decoded.role;
+    let accountTokenVersion = Number(decoded.tokenVersion ?? 0);
+
+    if (decoded.role === 'furniture_vendor') {
+      account = await FurnitureVendor.findById(decoded.id).select('isVerified isActive');
+      accountTokenVersion = 0;
+      if (!account || !account.isActive || !account.isVerified) {
+        await AuthSession.updateOne({ _id: session._id }, { $set: { active: false, revokedAt: new Date() } });
+        return res.status(401).json({ success: false, message: 'Invalid refresh token' });
+      }
+    } else {
+      account = await User.findById(decoded.id).select('role isVerified deletedAt tokenVersion');
+      if (!account || account.deletedAt) {
+        await AuthSession.updateOne({ _id: session._id }, { $set: { active: false, revokedAt: new Date() } });
+        return res.status(401).json({ success: false, message: 'Invalid refresh token' });
+      }
+      accountRole = account.role;
+      accountTokenVersion = Number(account.tokenVersion || 0);
+    }
+
     if (
-      !user ||
-      user.deletedAt ||
-      Number(decoded.tokenVersion ?? 0) !== Number(user.tokenVersion || 0)
+      accountRole !== decoded.role ||
+      Number(decoded.tokenVersion ?? 0) !== accountTokenVersion
     ) {
       await AuthSession.updateOne({ _id: session._id }, { $set: { active: false, revokedAt: new Date() } });
       return res.status(401).json({ success: false, message: 'Invalid refresh token' });
     }
 
     const credentials = createAuthCredentials({
-      userId: String(user._id),
-      role: user.role,
-      tokenVersion: Number(user.tokenVersion || 0),
+      userId: String(account._id),
+      role: accountRole,
+      tokenVersion: accountTokenVersion,
       sessionId: decoded.sid,
       secret: config.JWT_SECRET,
     });

@@ -1,8 +1,10 @@
 import { Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
-import jwt from 'jsonwebtoken';
 import FurnitureVendor from '../models/furniture-vendor.model';
 import config from '../config/environment.config';
+import crypto from 'crypto';
+import AuthSession from '../models/auth-session.model';
+import { createAuthCredentials } from '../services/auth-token.service';
 
 interface AuthedRequest extends Request {
   user?: any;
@@ -59,13 +61,6 @@ export const registerFurnitureVendor = async (req: Request, res: Response) => {
       reviewCount: 0
     });
 
-    // Generate JWT token
-    const token = jwt.sign(
-      { id: vendor._id, role: 'furniture_vendor' },
-      config.JWT_SECRET,
-      { expiresIn: '7d' }
-    );
-
     // Remove password from response
     const vendorResponse = vendor.toObject();
     delete (vendorResponse as any).password;
@@ -73,7 +68,6 @@ export const registerFurnitureVendor = async (req: Request, res: Response) => {
     res.status(201).json({
       success: true,
       data: vendorResponse,
-      token,
       message: 'Furniture vendor registered successfully'
     });
   } catch (err: any) {
@@ -108,11 +102,24 @@ export const loginFurnitureVendor = async (req: Request, res: Response) => {
       });
     }
 
-    const token = jwt.sign(
-      { id: vendor._id, role: 'furniture_vendor' },
-      config.JWT_SECRET,
-      { expiresIn: '7d' }
-    );
+    const sessionId = crypto.randomUUID();
+    const credentials = createAuthCredentials({
+      userId: String(vendor._id),
+      role: 'furniture_vendor',
+      tokenVersion: 0,
+      sessionId,
+      secret: config.JWT_SECRET,
+    });
+    await AuthSession.create({
+      userId: vendor._id,
+      sessionId,
+      refreshTokenHash: credentials.refreshTokenHash,
+      active: true,
+      expiresAt: credentials.refreshExpiresAt,
+      lastUsedAt: new Date(),
+      userAgent: String(req.headers['user-agent'] || ''),
+      ipAddress: String(req.ip || ''),
+    });
 
     const vendorResponse = vendor.toObject();
     delete (vendorResponse as any).password;
@@ -120,7 +127,9 @@ export const loginFurnitureVendor = async (req: Request, res: Response) => {
     res.json({
       success: true,
       data: vendorResponse,
-      token,
+      token: credentials.accessToken,
+      accessToken: credentials.accessToken,
+      refreshToken: credentials.refreshToken,
       message: 'Login successful'
     });
   } catch (err: any) {
