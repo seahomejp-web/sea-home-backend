@@ -28,6 +28,7 @@ import memoryNoteRoutes from './routes/memory-notes.routes';
 import testimonialsRoutes from './routes/testimonials.routes';
 import marketingRoutes from './routes/marketing.routes';
 import feedbackRoutes from './routes/feedback.routes';
+import withdrawalRoutes from './routes/withdrawal.routes';
 
 connectDB();
 
@@ -171,6 +172,7 @@ app.use('/api/memory-notes', memoryNoteRoutes);
 app.use('/api/testimonials', testimonialsRoutes);
 app.use('/api/marketing', marketingRoutes);
 app.use('/api/feedback', feedbackRoutes);
+app.use('/api/withdrawals', withdrawalRoutes);
 
 // 404 handler - log all unmatched routes for debugging
 app.use('*', (req, res) => {
