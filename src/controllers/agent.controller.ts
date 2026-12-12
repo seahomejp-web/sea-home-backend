@@ -158,7 +158,10 @@ export const updateAgentProfile = async (req: Request, res: Response) => {
         message: 'Unauthorized - Agent ID not found' 
       });
     }
-    const { name, phone, bio } = req.body;
+    const {
+      name, email, phone, bio, position, location, region, specializations,
+      languages, certifications, stats, rating,
+    } = req.body;
 
     const agent = await User.findById(agentId);
     if (!agent || agent.role !== 'agent') {
@@ -167,8 +170,24 @@ export const updateAgentProfile = async (req: Request, res: Response) => {
 
     // Update fields
     if (name !== undefined) agent.name = name;
+    if (email !== undefined) {
+      const normalizedEmail = String(email).trim().toLowerCase();
+      const existingUser = await User.findOne({ email: normalizedEmail, _id: { $ne: agentId }, deletedAt: null });
+      if (existingUser) {
+        return res.status(400).json({ success: false, message: 'Email is already in use' });
+      }
+      agent.email = normalizedEmail;
+    }
     if (phone !== undefined) agent.phone = phone;
-    if (bio !== undefined) (agent as any).bio = bio;
+    if (bio !== undefined) agent.bio = bio;
+    if (position !== undefined) agent.position = position;
+    if (location !== undefined) agent.location = location;
+    if (region !== undefined) agent.region = region;
+    if (Array.isArray(specializations)) agent.specializations = specializations;
+    if (Array.isArray(languages)) agent.languages = languages;
+    if (Array.isArray(certifications)) agent.certifications = certifications;
+    if (stats && typeof stats === 'object' && !Array.isArray(stats)) agent.stats = stats;
+    if (typeof rating === 'number' && Number.isFinite(rating)) agent.rating = rating;
 
     await agent.save();
 
@@ -182,12 +201,76 @@ export const updateAgentProfile = async (req: Request, res: Response) => {
         role: agent.role,
         phone: agent.phone,
         isVerified: agent.isVerified,
-        avatar: agent.avatar
+        avatar: agent.avatar,
+        bio: agent.bio,
+        position: agent.position,
+        location: agent.location,
+        region: agent.region,
+        specializations: agent.specializations,
+        languages: agent.languages,
+        certifications: agent.certifications,
+        stats: agent.stats,
+        rating: agent.rating
       }
     });
   } catch (error: any) {
     console.error('Update agent profile error:', error);
     res.status(500).json({ success: false, message: 'Server error while updating agent profile' });
+  }
+};
+
+export const getAgentPreferences = async (req: Request, res: Response) => {
+  try {
+    const requester = (req as any).user;
+    const userId = requester?.id || requester?.userId;
+    if (!userId || requester?.role !== 'agent') {
+      return res.status(403).json({ success: false, message: 'Agent access required' });
+    }
+
+    const agent = await User.findById(userId).select('preferences');
+    if (!agent) return res.status(404).json({ success: false, message: 'Agent not found' });
+
+    return res.json({
+      success: true,
+      data: {
+        notifications: agent.preferences?.notifications !== false,
+        emailNotifications: agent.preferences?.emailNotifications !== false,
+        smsNotifications: agent.preferences?.smsNotifications === true,
+        language: agent.preferences?.language || 'en',
+      },
+    });
+  } catch (error) {
+    console.error('Get agent preferences error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to load agent preferences' });
+  }
+};
+
+export const updateAgentPreferences = async (req: Request, res: Response) => {
+  try {
+    const requester = (req as any).user;
+    const userId = requester?.id || requester?.userId;
+    if (!userId || requester?.role !== 'agent') {
+      return res.status(403).json({ success: false, message: 'Agent access required' });
+    }
+
+    const agent = await User.findById(userId);
+    if (!agent) return res.status(404).json({ success: false, message: 'Agent not found' });
+
+    const current = agent.preferences || {};
+    const next = { ...current };
+    for (const key of ['notifications', 'emailNotifications', 'smsNotifications'] as const) {
+      if (typeof req.body?.[key] === 'boolean') next[key] = req.body[key];
+    }
+    if (typeof req.body?.language === 'string' && req.body.language.trim()) {
+      next.language = req.body.language.trim().slice(0, 12);
+    }
+
+    agent.preferences = next;
+    await agent.save();
+    return res.json({ success: true, message: 'Preferences saved successfully', data: agent.preferences });
+  } catch (error) {
+    console.error('Update agent preferences error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to save agent preferences' });
   }
 };
 

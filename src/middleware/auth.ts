@@ -16,6 +16,14 @@ interface AuthRequest extends Request {
   user?: any;
 }
 
+const normalizePayload = (payload: any) => {
+  if (payload.type && !payload.role) payload.role = payload.type;
+  // Older agent/vendor tokens use userId while user auth tokens use id.
+  if (!payload.id && payload.userId) payload.id = payload.userId;
+  if (!payload.userId && payload.id) payload.userId = payload.id;
+  return payload;
+};
+
 export const authMiddleware = (req: Request, res: Response, next: NextFunction): void => {
   try {
     const authHeader = req.headers.authorization;
@@ -29,13 +37,7 @@ export const authMiddleware = (req: Request, res: Response, next: NextFunction):
     }
 
     const token = authHeader.substring(7);
-    const decoded = jwt.verify(token, config.JWT_SECRET) as any;
-    
-    // Normalize the decoded token - handle both 'type' and 'role' fields
-    // If token has 'type' field (from furniture vendor login), map it to 'role'
-    if (decoded.type && !decoded.role) {
-      decoded.role = decoded.type;
-    }
+    const decoded = normalizePayload(jwt.verify(token, config.JWT_SECRET) as any);
     
     // Debug logging for role extraction
     console.log('🔍 authMiddleware - JWT decoded:', {
@@ -65,12 +67,7 @@ export const optionalAuth = (req: Request, res: Response, next: NextFunction): v
     if (authHeader && authHeader.startsWith('Bearer ')) {
       const token = authHeader.substring(7);
       try {
-        const decoded = jwt.verify(token, config.JWT_SECRET) as any;
-        
-        // Normalize the decoded token - handle both 'type' and 'role' fields
-        if (decoded.type && !decoded.role) {
-          decoded.role = decoded.type;
-        }
+        const decoded = normalizePayload(jwt.verify(token, config.JWT_SECRET) as any);
         
         (req as any).user = decoded as JWTPayload;
       } catch (error) {
@@ -142,4 +139,4 @@ export const requireRole = (roles: string[]) => {
     console.log('✅ requireRole: Access granted');
     next();
   };
-}; 
+};

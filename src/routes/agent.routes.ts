@@ -6,6 +6,8 @@ import {
   getAgentProfile, 
   updateAgentProfile,
   uploadAgentAvatar,
+  getAgentPreferences,
+  updateAgentPreferences,
   getAllAgents,
   approveAgent,
   deactivateAgent,
@@ -53,6 +55,8 @@ router.get('/auth/profile', authMiddleware, getAgentProfile);
 router.put('/auth/profile', authMiddleware, updateAgentProfile);
 router.get('/profile', authMiddleware, getAgentProfile);
 router.put('/profile', authMiddleware, updateAgentProfile);
+router.get('/preferences', authMiddleware, getAgentPreferences);
+router.put('/preferences', authMiddleware, updateAgentPreferences);
 
 // Agent client management routes (auth required)
 // Note: More specific routes should come before parameterized routes

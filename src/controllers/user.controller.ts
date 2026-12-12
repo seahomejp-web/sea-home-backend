@@ -1,6 +1,8 @@
 import { Request, Response } from 'express';
+import bcrypt from 'bcryptjs';
 import User from '../models/user.model';
 import Company from '../models/company.model';
+import { uploadToLocal } from '../utils/uploadToLocal';
 
 export const getUsers = async (_req: Request, res: Response) => {
   try {
@@ -75,6 +77,76 @@ export const getUserProfile = async (req: Request, res: Response) => {
       message: 'Failed to fetch user profile',
       error: error.message || 'Unknown error'
     });
+  }
+};
+
+export const changePassword = async (req: Request, res: Response) => {
+  try {
+    const requester = (req as any).user;
+    const userId = requester?.id || requester?.userId;
+    const { currentPassword, newPassword } = req.body || {};
+
+    if (!userId) {
+      return res.status(401).json({ success: false, message: 'User not authenticated' });
+    }
+    if (typeof currentPassword !== 'string' || typeof newPassword !== 'string' || newPassword.length < 8) {
+      return res.status(400).json({ success: false, message: 'Enter your current password and a new password of at least 8 characters' });
+    }
+
+    const user = await User.findById(userId);
+    if (!user || user.deletedAt) {
+      return res.status(404).json({ success: false, message: 'User not found' });
+    }
+    if (!(await bcrypt.compare(currentPassword, user.password))) {
+      return res.status(400).json({ success: false, message: 'Current password is incorrect' });
+    }
+    if (await bcrypt.compare(newPassword, user.password)) {
+      return res.status(400).json({ success: false, message: 'Choose a password different from your current password' });
+    }
+
+    user.password = await bcrypt.hash(newPassword, 10);
+    await user.save();
+    return res.json({ success: true, message: 'Password changed successfully' });
+  } catch (error) {
+    console.error('Change password error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to change password' });
+  }
+};
+
+export const uploadUserAvatar = async (req: Request, res: Response) => {
+  try {
+    const requester = (req as any).user;
+    const requesterId = requester?.id || requester?.userId;
+    const { id } = req.params;
+
+    if (!requesterId || (String(requesterId) !== id && requester?.role !== 'admin')) {
+      return res.status(403).json({ success: false, message: 'You can only update your own avatar' });
+    }
+    if (!req.file) {
+      return res.status(400).json({ success: false, message: 'Choose an image to upload' });
+    }
+    if (!['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(req.file.mimetype)) {
+      return res.status(400).json({ success: false, message: 'Upload a JPG, PNG, WEBP, or GIF image' });
+    }
+
+    const user = await User.findById(id);
+    if (!user || user.deletedAt) {
+      return res.status(404).json({ success: false, message: 'User not found' });
+    }
+
+    const avatarUrl = await uploadToLocal(
+      req.file.buffer,
+      req.file.originalname,
+      req.file.mimetype,
+      `users/${id}/avatars`
+    );
+    user.avatar = avatarUrl;
+    await user.save();
+
+    return res.json({ success: true, message: 'Avatar uploaded successfully', data: { avatarUrl, avatar: avatarUrl } });
+  } catch (error) {
+    console.error('Upload user avatar error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to upload avatar' });
   }
 };
 

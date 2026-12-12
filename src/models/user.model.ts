@@ -8,6 +8,21 @@ export interface IUser extends Document {
   visaType?: string;
   phone?: string;
   avatar?: string;
+  bio?: string;
+  position?: string;
+  location?: string;
+  region?: string;
+  specializations?: string[];
+  languages?: string[];
+  certifications?: string[];
+  stats?: Record<string, number>;
+  rating?: number;
+  preferences?: {
+    notifications?: boolean;
+    emailNotifications?: boolean;
+    smsNotifications?: boolean;
+    language?: string;
+  };
   seahomeEmail?: string;
   seahomeId?: string;
   seahomeEmailChanged?: boolean;
@@ -40,6 +55,21 @@ const UserSchema = new Schema<IUser>(
     visaType: { type: String },
     phone: { type: String },
     avatar: { type: String, default: null },
+    bio: { type: String, default: '' },
+    position: { type: String, default: '' },
+    location: { type: String, default: '' },
+    region: { type: String, default: '' },
+    specializations: { type: [String], default: [] },
+    languages: { type: [String], default: [] },
+    certifications: { type: [String], default: [] },
+    stats: { type: Schema.Types.Mixed, default: {} },
+    rating: { type: Number, default: 0 },
+    preferences: {
+      notifications: { type: Boolean, default: true },
+      emailNotifications: { type: Boolean, default: true },
+      smsNotifications: { type: Boolean, default: false },
+      language: { type: String, default: 'en' },
+    },
 
     seahomeEmail: { type: String, trim: true, lowercase: true, default: undefined },
     seahomeId: { type: String, default: null, unique: false },

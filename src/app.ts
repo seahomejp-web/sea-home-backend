@@ -101,14 +101,16 @@ app.get('/', (req, res) => {
 // Health check endpoint
 app.get('/api/health', (req, res) => {
   const dbStatus = getDbStatus();
-  res.json({ 
-    status: 'OK', 
+  const databaseReady = dbStatus.readyState === 1;
+  res.status(databaseReady ? 200 : 503).json({
+    status: databaseReady ? 'OK' : 'DEGRADED',
     message: 'SeaHome Net Backend is running',
     environment: config.NODE_ENV,
     frontendUrl: config.FRONTEND_URL,
     backendUrl: config.BACKEND_URL,
     database: {
       provider: (config.AZURE_COSMOS_DB_CONNECTION_STRING || config.MONGO_URI?.includes('cosmos.azure.com')) ? 'Azure Cosmos DB (Mongo API)' : 'MongoDB',
+      configured: config.HAS_REMOTE_MONGO_URI,
       ...dbStatus
     },
     timestamp: new Date().toISOString(),
