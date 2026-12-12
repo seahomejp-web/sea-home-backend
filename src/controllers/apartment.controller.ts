@@ -595,7 +595,7 @@ export const getApartmentById = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
     const apartment = await Apartment.findById(id).populate('company', 'id name email phone');
-    if (!apartment) {
+    if (!apartment || apartment.deletedAt) {
       return res.status(404).json({ success: false, message: 'Apartment not found' });
     }
     res.json({ success: true, data: apartment, message: 'Apartment fetched successfully' });
@@ -667,16 +667,16 @@ export const createApartment = async (req: ApartmentRequest, res: Response) => {
 
     // Check role - handle both string and case variations
     const userRole = String(actualRole || '').toLowerCase().trim();
-    if (userRole !== 'admin' && userRole !== 'company') {
+    if (userRole !== 'admin' && userRole !== 'company' && userRole !== 'user') {
       console.log('❌ createApartment: Access denied - Invalid role:', {
         jwtRole: user.role,
         dbRole: actualRole,
         normalizedRole: userRole,
-        allowedRoles: ['admin', 'company'],
+        allowedRoles: ['admin', 'company', 'user'],
         userId: userId
       });
       return res.status(403).json({ 
-        message: 'Access denied. Only admin and company users can create properties.',
+        message: 'Access denied. This account cannot create properties.',
         debug: process.env.NODE_ENV === 'development' ? {
           jwtRole: user.role,
           dbRole: actualRole,
@@ -760,7 +760,7 @@ export const createApartment = async (req: ApartmentRequest, res: Response) => {
       roomNumbers: roomNumbers,
       additionalDetails: req.body.additionalDetails && req.body.additionalDetails.trim() ? req.body.additionalDetails.trim() : undefined,
       images: imageUrls,
-      company: req.body.agentId || user.id,
+      company: userRole === 'user' ? userId : (req.body.agentId || userId),
     };
 
     // Convert numeric fields
@@ -785,8 +785,9 @@ export const createApartment = async (req: ApartmentRequest, res: Response) => {
       apartmentData.availableTo = new Date(req.body.availableTo);
     }
 
-    // Explicitly set status to 'active' for new apartments (unless admin sets it differently)
-    if (!apartmentData.status) {
+    if (userRole === 'user') {
+      apartmentData.status = 'applied';
+    } else if (!apartmentData.status) {
       apartmentData.status = 'active';
     }
     
@@ -911,6 +912,16 @@ export const updateApartment = async (req: ApartmentRequest, res: Response) => {
     }
 
     const updatedData: any = { ...req.body };
+    if (req.user?.role !== 'admin') {
+      delete updatedData.company;
+      delete updatedData.agentId;
+      delete updatedData.status;
+      delete updatedData.isFeatured;
+
+      if (req.user?.role === 'user') {
+        updatedData.status = 'applied';
+      }
+    }
 
     // Convert numbers (form-data comes as strings)
     const numericFields = [
@@ -1118,12 +1129,19 @@ export const uploadApartmentImages = async (req: ApartmentRequest, res: Response
 export const softDeleteApartment = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    if (req.user?.role !== 'admin') {
-      return res.status(403).json({ message: 'Admin access only' });
+    const apartment = await Apartment.findById(id);
+    if (!apartment || apartment.deletedAt) {
+      return res.status(404).json({ message: 'Apartment not found' });
+    }
+    if (
+      req.user?.role !== 'admin' &&
+      apartment.company?.toString() !== req.user?.id
+    ) {
+      return res.status(403).json({ message: 'Unauthorized' });
     }
 
-    const apartment = await Apartment.findByIdAndUpdate(id, { deletedAt: new Date() });
-    if (!apartment) return res.status(404).json({ message: 'Apartment not found' });
+    const deletedApartment = await Apartment.findByIdAndUpdate(id, { deletedAt: new Date() });
+    if (!deletedApartment) return res.status(404).json({ message: 'Apartment not found' });
 
     res.json({ success: true, message: 'Apartment soft deleted' });
   } catch {

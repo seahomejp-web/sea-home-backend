@@ -30,6 +30,7 @@ router.get('/test-connection', testApartmentConnection);
 router.get('/company/properties', authMiddleware, getCompanyProperties as RequestHandler);
 // Featured apartments - MUST be before /:id
 router.get('/featured', getFeaturedApartments);
+router.get('/my-lent', authMiddleware, getMyLentApartments);
 // Individual apartment by ID (must be last to avoid conflicts)
 router.get('/:id', getApartmentById);
 
@@ -90,7 +91,6 @@ router.post('/:id/upload-images', authMiddleware, (req, res, next) => {
 router.put('/:id', authMiddleware, updateApartment as RequestHandler);
 router.put('/:id/reject', authMiddleware, rejectApartment);
 router.delete('/:id', authMiddleware, softDeleteApartment);
-router.get('/my-lent', authMiddleware, getMyLentApartments);
 router.patch('/:id/feature', authMiddleware, markAsFeatured);
 
 // Admin routes
