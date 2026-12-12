@@ -12,6 +12,7 @@ import TokenBlacklist from '../models/token-blacklist.model';
 import { createAuthCredentials, hashRefreshToken, isValidObjectId } from '../services/auth-token.service';
 import { generateOtp, hashOtp, verifyOtp as verifyOtpHash } from '../services/otp.service';
 import FurnitureVendor from '../models/furniture-vendor.model';
+import { resolveSmtpConfig } from '../utils/smtp-config';
 
 // Utility: normalize and decode email from clients that may send URL-encoded values
 const normalizeEmail = (raw: unknown): string => {
@@ -37,18 +38,17 @@ const isPlaceholderValue = (val: string): boolean => {
 const isProductionEnv = (): boolean => config.NODE_ENV === 'production';
 
 const createTransporter = () => {
-  const user = String(process.env.SMTP_USER || '').trim();
-  const pass = String(process.env.SMTP_PASS || '').trim();
+  const smtp = resolveSmtpConfig(process.env);
+  const user = smtp.user;
+  const pass = smtp.pass;
   if (isPlaceholderValue(user) || isPlaceholderValue(pass)) return null;
 
   const isProduction = isProductionEnv();
-  const host = String(process.env.SMTP_HOST || '').trim();
-  const port = process.env.SMTP_PORT ? Number(process.env.SMTP_PORT) : undefined;
+  const host = smtp.host;
+  const port = smtp.port;
   const secure =
-    process.env.SMTP_SECURE !== undefined && process.env.SMTP_SECURE !== ''
-      ? String(process.env.SMTP_SECURE).toLowerCase() === 'true'
-      : port === 465;
-  const service = String(process.env.SMTP_SERVICE || '').trim();
+    smtp.secure !== undefined ? smtp.secure : port === 465;
+  const service = smtp.service;
 
   const transportOptions: any = host
     ? {
@@ -72,11 +72,12 @@ const createTransporter = () => {
 const generateOTP = () => generateOtp();
 
 const getMailFrom = () => {
+  const smtp = resolveSmtpConfig(process.env);
   return (
     process.env.SMTP_FROM ||
     process.env.MAIL_FROM ||
-    (process.env.SMTP_USER
-      ? `SeaHomeNet <${process.env.SMTP_USER}>`
+    (smtp.user
+      ? `SeaHomeNet <${smtp.user}>`
       : 'SeaHomeNet <no-reply@seahomenet.com>')
   );
 };

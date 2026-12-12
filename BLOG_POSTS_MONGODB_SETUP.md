@@ -84,12 +84,12 @@ This will:
 
 2. Test the public endpoint:
    ```bash
-   curl http://localhost:5000/api/blog-posts
+   curl http://localhost:5001/api/blog-posts
    ```
 
 3. Create a test post (requires admin auth):
    ```bash
-   curl -X POST http://localhost:5000/api/blog-posts \
+   curl -X POST http://localhost:5001/api/blog-posts \
      -H "Content-Type: application/json" \
      -H "Authorization: Bearer YOUR_ADMIN_TOKEN" \
      -d '{

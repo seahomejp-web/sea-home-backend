@@ -40,8 +40,8 @@ const isHostedEnvironment = Boolean(process.env.RENDER);
 const nodeEnv = process.env.NODE_ENV || (isHostedEnvironment ? 'production' : 'development');
 const isProduction = nodeEnv === 'production';
 
-const parsedPort = parseInt(process.env.PORT || '4500', 10);
-const port = Number.isFinite(parsedPort) && parsedPort > 0 ? parsedPort : 4500;
+const parsedPort = parseInt(process.env.PORT || '5001', 10);
+const port = Number.isFinite(parsedPort) && parsedPort > 0 ? parsedPort : 5001;
 
 const normalizeOrigin = (value?: string): string | undefined => {
   const trimmed = value?.trim();

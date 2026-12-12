@@ -9,12 +9,12 @@ taskkill /IM node.exe /F >nul 2>&1
 REM Wait a moment for processes to terminate
 timeout /t 2 /nobreak >nul
 
-REM Check if port 5000 is free
-echo Checking port 5000...
-netstat -ano | findstr :5000
+REM Check if port 5001 is free
+echo Checking port 5001...
+netstat -ano | findstr :5001
 if %errorlevel% == 0 (
-    echo Port 5000 is still in use. Killing processes...
-    for /f "tokens=5" %%a in ('netstat -ano ^| findstr :5000') do (
+    echo Port 5001 is still in use. Killing processes...
+    for /f "tokens=5" %%a in ('netstat -ano ^| findstr :5001') do (
         taskkill /PID %%a /F >nul 2>&1
     )
     timeout /t 2 /nobreak >nul

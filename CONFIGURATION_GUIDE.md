@@ -15,7 +15,7 @@ The frontend calls the backend through `REACT_APP_API_URL`, `REACT_APP_SOCKET_UR
 
 ## Local development
 
-Copy `.env.example` to `.env`, start a local MongoDB instance, and run `npm run dev`. The local API defaults to `http://localhost:5000`; health endpoints are `/health` and `/api/health`.
+Copy `.env.example` to `.env`, start a local MongoDB instance, and run `npm run dev`. The local API defaults to `http://localhost:5001`; health endpoints are `/health` and `/api/health`.
 
 ## Optional integrations
 

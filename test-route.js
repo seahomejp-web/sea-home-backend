@@ -6,7 +6,7 @@ async function testRoute() {
     console.log('🧪 Testing POST /api/chatspot/messages route...');
     
     // Test with a dummy request
-    const response = await axios.post('http://localhost:5000/api/chatspot/messages', {
+    const response = await axios.post('http://localhost:5001/api/chatspot/messages', {
       receiverId: 'test',
       content: 'test'
     }, {
@@ -28,7 +28,7 @@ async function testRoute() {
     }
   } catch (error) {
     if (error.code === 'ECONNREFUSED') {
-      console.log('❌ Server is not running on port 5000');
+      console.log('❌ Server is not running on port 5001');
     } else {
       console.log('Error:', error.message);
     }

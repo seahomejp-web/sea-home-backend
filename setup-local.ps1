@@ -58,13 +58,13 @@ Write-Host "🚀 To start the development server:" -ForegroundColor Cyan
 Write-Host "   npm run dev" -ForegroundColor White
 Write-Host ""
 Write-Host "🌐 Your local backend will be available at:" -ForegroundColor Cyan
-Write-Host "   http://localhost:5000" -ForegroundColor White
+Write-Host "   http://localhost:5001" -ForegroundColor White
 Write-Host ""
 Write-Host "🔗 API Endpoints:" -ForegroundColor Cyan
-Write-Host "   - Base URL: http://localhost:5000/api" -ForegroundColor White
-Write-Host "   - Health Check: http://localhost:5000/api/health" -ForegroundColor White
+Write-Host "   - Base URL: http://localhost:5001/api" -ForegroundColor White
+Write-Host "   - Health Check: http://localhost:5001/api/health" -ForegroundColor White
 Write-Host ""
 Write-Host "📝 Remember to:" -ForegroundColor Yellow
 Write-Host "   1. Start MongoDB if not running" -ForegroundColor White
 Write-Host "   2. Update .env with your configuration" -ForegroundColor White
-Write-Host "   3. Configure your frontend to use http://localhost:5000" -ForegroundColor White
+Write-Host "   3. Configure your frontend to use http://localhost:5001" -ForegroundColor White

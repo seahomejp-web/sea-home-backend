@@ -1,8 +1,8 @@
 # Script to restart the backend server
-Write-Host "🛑 Stopping existing Node processes on port 5000..." -ForegroundColor Yellow
+Write-Host "🛑 Stopping existing Node processes on port 5001..." -ForegroundColor Yellow
 
-# Find and kill processes using port 5000
-$processes = Get-NetTCPConnection -LocalPort 5000 -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique
+# Find and kill processes using port 5001
+$processes = Get-NetTCPConnection -LocalPort 5001 -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique
 foreach ($pid in $processes) {
     Write-Host "Stopping process $pid..." -ForegroundColor Yellow
     Stop-Process -Id $pid -Force -ErrorAction SilentlyContinue
