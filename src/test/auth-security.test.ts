@@ -18,11 +18,11 @@ describe('authentication persistence contracts', () => {
   it('supports Gmail credential aliases for SMTP configuration', () => {
     const config = resolveSmtpConfig({
       GOOGLE_EMAIL: 'smtp-user@example.com',
-      GOOGLE_APP_PASSWORD: 'app-password',
+      GOOGLE_APP_PASSWORD: 'app pass word',
     });
 
     expect(config.user).toBe('smtp-user@example.com');
-    expect(config.pass).toBe('app-password');
+    expect(config.pass).toBe('apppassword');
   });
   it('keeps real credentials out of backend environment examples', () => {
     const envExample = fs.readFileSync(

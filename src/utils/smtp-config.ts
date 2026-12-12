@@ -12,7 +12,9 @@ interface SmtpEnvironment {
 
 export const resolveSmtpConfig = (env: SmtpEnvironment) => {
   const user = String(env.SMTP_USER || env.GOOGLE_EMAIL || '').trim();
-  const pass = String(env.SMTP_PASS || env.GOOGLE_APP_PASSWORD || '').trim();
+  const pass = String(env.SMTP_PASS || env.GOOGLE_APP_PASSWORD || '')
+    .replace(/\s+/g, '')
+    .trim();
 
   return {
     user,
