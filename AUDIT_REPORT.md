@@ -27,6 +27,8 @@ authorized external credentials and are reported as BLOCKED.
 | Password reset storage | PASS | Reset tokens are SHA-256 hashed and reset consumes all sessions |
 | Credential examples | PASS | MongoDB, Gmail, Google OAuth, and JWT examples contain placeholders |
 | Legacy debug/test auth endpoints | PASS | Removed from auth routes |
+| Non-breaking dependency updates | PASS | Backend and frontend lockfiles updated; builds and tests rerun successfully |
+| Remaining dependency advisories | BLOCKED | Non-breaking audit fixes leave critical/breaking-major advisories requiring framework upgrades |
 | Real Gmail delivery | BLOCKED | No authorized real-email send was performed |
 | Valid-token logout/refresh database replay | BLOCKED | No isolated test account or production credentials were created |
 | Production deployment | NOT APPLICABLE | No deployment or protected-branch push was authorized |
