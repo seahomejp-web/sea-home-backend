@@ -16,7 +16,7 @@ const TokenBlacklistSchema = new Schema<ITokenBlacklist>(
       enum: ['logout', 'password-reset', 'logout-all', 'security'],
       required: true,
     },
-    expiresAt: { type: Date, required: true, index: true },
+    expiresAt: { type: Date, required: true },
   },
   { timestamps: true }
 );

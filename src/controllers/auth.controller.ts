@@ -7,6 +7,9 @@ import User from '../models/user.model';
 import nodemailer from 'nodemailer';
 import fetch from 'node-fetch';
 import config from '../config/environment.config';
+import AuthSession from '../models/auth-session.model';
+import TokenBlacklist from '../models/token-blacklist.model';
+import { createAuthCredentials, hashRefreshToken, isValidObjectId } from '../services/auth-token.service';
 
 // Utility: normalize and decode email from clients that may send URL-encoded values
 const normalizeEmail = (raw: unknown): string => {
@@ -334,12 +337,6 @@ export const register = async (req: Request, res: Response) => {
       });
     }
 
-    const token = jwt.sign(
-      { id: user._id, role: user.role },
-      config.JWT_SECRET,
-      { expiresIn: '7d' }
-    );
-
     const responseData: any = {
       success: true,
       message: 'User registered successfully. Please check your email for the verification code.',
@@ -350,8 +347,7 @@ export const register = async (req: Request, res: Response) => {
         role: user.role,
         isVerified: user.isVerified,
         emailSent: true,
-      },
-      token
+      }
     };
 
     if (!isProductionEnv()) {
@@ -471,15 +467,31 @@ export const login = async (req: Request, res: Response) => {
       await user.save();
     }
 
-    const token = jwt.sign(
-      { id: user._id, role: user.role },
-      config.JWT_SECRET,
-      { expiresIn: '1d' }
-    );
+    const sessionId = crypto.randomUUID();
+    const credentials = createAuthCredentials({
+      userId: String(user._id),
+      role: user.role,
+      tokenVersion: Number(user.tokenVersion || 0),
+      sessionId,
+      secret: config.JWT_SECRET,
+    });
+
+    await AuthSession.create({
+      userId: user._id,
+      sessionId,
+      refreshTokenHash: credentials.refreshTokenHash,
+      active: true,
+      expiresAt: credentials.refreshExpiresAt,
+      lastUsedAt: new Date(),
+      userAgent: String(req.headers['user-agent'] || ''),
+      ipAddress: String(req.ip || ''),
+    });
 
     return res.json({
       success: true,
-      token,
+      token: credentials.accessToken,
+      accessToken: credentials.accessToken,
+      refreshToken: credentials.refreshToken,
       user: {
         _id: user._id,
         name: user.name,
@@ -498,8 +510,147 @@ export const login = async (req: Request, res: Response) => {
   }
 };
 
-export const logout = async (_req: Request, res: Response) => {
-  return res.clearCookie('token').json({ message: 'Logged out' });
+export const logout = async (req: Request, res: Response) => {
+  try {
+    const payload = (req as any).user;
+    if (!payload?.id || !payload?.sid || !payload?.jti) {
+      return res.status(401).json({ success: false, message: 'Authentication required' });
+    }
+
+    const expiresAt = payload.exp ? new Date(payload.exp * 1000) : new Date(Date.now() + 15 * 60 * 1000);
+    await Promise.all([
+      AuthSession.updateOne(
+        { sessionId: payload.sid, userId: payload.id },
+        { $set: { active: false, revokedAt: new Date() } }
+      ),
+      TokenBlacklist.updateOne(
+        { jti: payload.jti },
+        {
+          $setOnInsert: {
+            jti: payload.jti,
+            userId: payload.id,
+            reason: 'logout',
+            expiresAt,
+          },
+        },
+        { upsert: true }
+      ),
+    ]);
+
+    return res.clearCookie('token').json({ success: true, message: 'Logged out' });
+  } catch (error) {
+    console.error('Logout error:', error);
+    return res.status(500).json({ success: false, message: 'Logout failed' });
+  }
+};
+
+export const logoutAll = async (req: Request, res: Response) => {
+  try {
+    const payload = (req as any).user;
+    if (!payload?.id) {
+      return res.status(401).json({ success: false, message: 'Authentication required' });
+    }
+    if (!isValidObjectId(payload.id)) {
+      return res.status(400).json({ success: false, message: 'Invalid user session' });
+    }
+
+    await Promise.all([
+      AuthSession.updateMany(
+        { userId: payload.id, active: true },
+        { $set: { active: false, revokedAt: new Date() } }
+      ),
+      User.updateOne(
+        { _id: payload.id },
+        { $inc: { tokenVersion: 1 } }
+      ),
+    ]);
+
+    return res.clearCookie('token').json({ success: true, message: 'Logged out from all devices' });
+  } catch (error) {
+    console.error('Logout all error:', error);
+    return res.status(500).json({ success: false, message: 'Logout failed' });
+  }
+};
+
+export const refresh = async (req: Request, res: Response) => {
+  try {
+    const supplied = String(req.body?.refreshToken || '').trim();
+    if (!supplied) {
+      return res.status(400).json({ success: false, message: 'Refresh token required' });
+    }
+
+    const separatorIndex = supplied.indexOf('.');
+    if (separatorIndex < 1) {
+      return res.status(401).json({ success: false, message: 'Invalid refresh token' });
+    }
+    const decoded = jwt.verify(supplied.slice(separatorIndex + 1), config.JWT_SECRET) as any;
+    if (decoded.type !== 'refresh' || !decoded.id || !decoded.sid) {
+      return res.status(401).json({ success: false, message: 'Invalid refresh token' });
+    }
+    if (mongoose.connection.readyState !== 1) {
+      return res.status(503).json({ success: false, message: 'Database connection unavailable' });
+    }
+
+    const refreshTokenHash = hashRefreshToken(supplied);
+    const session = await AuthSession.findOne({
+      sessionId: decoded.sid,
+      userId: decoded.id,
+      active: true,
+      expiresAt: { $gt: new Date() },
+      refreshTokenHash,
+    });
+
+    if (!session) {
+      return res.status(401).json({ success: false, message: 'Refresh token has been revoked or reused' });
+    }
+
+    const user = await User.findById(decoded.id).select('role isVerified deletedAt tokenVersion');
+    if (
+      !user ||
+      user.deletedAt ||
+      Number(decoded.tokenVersion ?? 0) !== Number(user.tokenVersion || 0)
+    ) {
+      await AuthSession.updateOne({ _id: session._id }, { $set: { active: false, revokedAt: new Date() } });
+      return res.status(401).json({ success: false, message: 'Invalid refresh token' });
+    }
+
+    const credentials = createAuthCredentials({
+      userId: String(user._id),
+      role: user.role,
+      tokenVersion: Number(user.tokenVersion || 0),
+      sessionId: decoded.sid,
+      secret: config.JWT_SECRET,
+    });
+
+    const rotated = await AuthSession.findOneAndUpdate(
+      { _id: session._id, refreshTokenHash, active: true },
+      {
+        $set: {
+          refreshTokenHash: credentials.refreshTokenHash,
+          expiresAt: credentials.refreshExpiresAt,
+          lastUsedAt: new Date(),
+        },
+      },
+      { new: true }
+    );
+
+    if (!rotated) {
+      return res.status(401).json({ success: false, message: 'Refresh token reuse detected' });
+    }
+
+    return res.json({
+      success: true,
+      token: credentials.accessToken,
+      accessToken: credentials.accessToken,
+      refreshToken: credentials.refreshToken,
+    });
+  } catch (error: any) {
+    if (error?.name === 'JsonWebTokenError' || error?.name === 'TokenExpiredError') {
+      return res.status(401).json({ success: false, message: 'Invalid or expired refresh token' });
+    }
+    console.error('Refresh token error:', error);
+    return res.status(500).json({ success: false, message: 'Token refresh failed' });
+  }
 };
 
 export const debugUserStatus = async (req: Request, res: Response) => {
@@ -939,16 +1090,32 @@ export const googleAuth = async (req: Request, res: Response) => {
       });
     }
 
-    const token = jwt.sign(
-      { id: user._id, role: user.role },
-      config.JWT_SECRET,
-      { expiresIn: '7d' }
-    );
+    const sessionId = crypto.randomUUID();
+    const credentials = createAuthCredentials({
+      userId: String(user._id),
+      role: user.role,
+      tokenVersion: Number(user.tokenVersion || 0),
+      sessionId,
+      secret: config.JWT_SECRET,
+    });
+
+    await AuthSession.create({
+      userId: user._id,
+      sessionId,
+      refreshTokenHash: credentials.refreshTokenHash,
+      active: true,
+      expiresAt: credentials.refreshExpiresAt,
+      lastUsedAt: new Date(),
+      userAgent: String(req.headers['user-agent'] || ''),
+      ipAddress: String(req.ip || ''),
+    });
 
     return res.json({
       success: true,
       message: 'Google authentication successful',
-      token,
+      token: credentials.accessToken,
+      accessToken: credentials.accessToken,
+      refreshToken: credentials.refreshToken,
       user: {
         _id: user._id,
         name: user.name,

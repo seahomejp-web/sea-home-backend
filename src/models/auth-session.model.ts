@@ -18,7 +18,7 @@ const AuthSessionSchema = new Schema<IAuthSession>(
     sessionId: { type: String, required: true, unique: true, index: true },
     refreshTokenHash: { type: String, required: true, select: false },
     active: { type: Boolean, default: true, index: true },
-    expiresAt: { type: Date, required: true, index: true },
+    expiresAt: { type: Date, required: true },
     revokedAt: { type: Date, default: null },
     lastUsedAt: { type: Date, default: null },
     userAgent: { type: String, default: null },

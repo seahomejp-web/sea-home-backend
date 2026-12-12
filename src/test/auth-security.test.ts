@@ -3,8 +3,35 @@ import { authMiddleware } from '../middleware/auth';
 import AuthSession from '../models/auth-session.model';
 import TokenBlacklist from '../models/token-blacklist.model';
 import User from '../models/user.model';
+import {
+  hashRefreshToken,
+  createAuthCredentials,
+  rotateRefreshTokenHash,
+} from '../services/auth-token.service';
 
 describe('authentication persistence contracts', () => {
+  it('creates distinct access and refresh tokens for a persisted session', () => {
+    const credentials = createAuthCredentials({
+      userId: '507f1f77bcf86cd799439011',
+      role: 'user',
+      tokenVersion: 2,
+      sessionId: 'session-123',
+      secret: 'test-secret',
+    });
+
+    expect(credentials.accessToken).not.toBe(credentials.refreshToken);
+    expect(credentials.refreshTokenHash).not.toBe(credentials.refreshToken);
+    expect(credentials.accessExpiresAt.getTime()).toBeGreaterThan(Date.now());
+  });
+
+  it('rotates the refresh token by invalidating the previous hash', () => {
+    const firstHash = hashRefreshToken('first-refresh-token');
+    const rotated = rotateRefreshTokenHash('first-refresh-token', 'second-refresh-token');
+
+    expect(rotated.previousHash).toBe(firstHash);
+    expect(rotated.nextHash).not.toBe(firstHash);
+  });
+
   it('exports AuthSession and TokenBlacklist models', () => {
     expect(AuthSession.modelName).toBe('AuthSession');
     expect(TokenBlacklist.modelName).toBe('TokenBlacklist');
