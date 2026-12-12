@@ -10,6 +10,7 @@ import config from '../config/environment.config';
 import AuthSession from '../models/auth-session.model';
 import TokenBlacklist from '../models/token-blacklist.model';
 import { createAuthCredentials, hashRefreshToken, isValidObjectId } from '../services/auth-token.service';
+import { generateOtp, hashOtp, verifyOtp as verifyOtpHash } from '../services/otp.service';
 
 // Utility: normalize and decode email from clients that may send URL-encoded values
 const normalizeEmail = (raw: unknown): string => {
@@ -67,7 +68,7 @@ const createTransporter = () => {
   return nodemailer.createTransport(transportOptions);
 };
 
-const generateOTP = () => Math.floor(100000 + Math.random() * 900000).toString();
+const generateOTP = () => generateOtp();
 
 const getMailFrom = () => {
   return (
@@ -228,7 +229,7 @@ export const register = async (req: Request, res: Response) => {
       existing.name = userName;
       existing.password = hashed;
       existing.role = (role || existing.role || 'user') as any;
-      existing.otp = otp;
+      existing.otp = hashOtp(otp);
       existing.otpExpiry = otpExpiry;
       existing.isVerified = false;
       existing.deletedAt = undefined;
@@ -242,7 +243,7 @@ export const register = async (req: Request, res: Response) => {
         password: hashed,
         name: userName,
         role: role || 'user',
-        otp,
+        otp: hashOtp(otp),
         otpExpiry,
         isVerified: false,
         ...(visaType ? { visaType } : {}),
@@ -279,17 +280,6 @@ export const register = async (req: Request, res: Response) => {
     console.log(`📁 Collection: users`);
     console.log('='.repeat(70));
 
-    if (!isProductionEnv()) {
-      console.log('\n' + '🔐'.repeat(35));
-      console.log('   VERIFICATION CODE (OTP)');
-      console.log('🔐'.repeat(35));
-      console.log(`   📧 Email: ${user.email}`);
-      console.log(`   🔢 OTP Code: ${otp}`);
-      console.log(`   ⏰ Expires: ${user.otpExpiry}`);
-      console.log(`   🆔 User ID: ${user._id}`);
-      console.log('🔐'.repeat(35) + '\n');
-    }
-
     const savedUser = await User.findById(user._id);
     if (!savedUser) {
       console.error('❌ CRITICAL: User was not saved to MongoDB!');
@@ -317,7 +307,6 @@ export const register = async (req: Request, res: Response) => {
             role: user.role,
             isVerified: user.isVerified,
             emailSent: false,
-            otp,
             otpExpiry: user.otpExpiry,
           },
         });
@@ -351,7 +340,6 @@ export const register = async (req: Request, res: Response) => {
     };
 
     if (!isProductionEnv()) {
-      responseData.data.otp = otp;
       responseData.data.otpExpiry = user.otpExpiry;
     }
 
@@ -429,14 +417,10 @@ export const login = async (req: Request, res: Response) => {
       user.otpExpiry = null;
       await user.save();
     } else if (!user.isVerified && !isPrivilegedRole) {
-      // Refresh OTP if missing or expired, then attempt to deliver it so the user can verify right away
-      const needsNewOtp = !user.otp || !user.otpExpiry || user.otpExpiry < new Date();
-      const otpToSend = needsNewOtp ? generateOTP() : String(user.otp);
-      if (needsNewOtp) {
-        user.otp = otpToSend;
-        user.otpExpiry = new Date(Date.now() + 10 * 60 * 1000);
-        await user.save();
-      }
+      const otpToSend = generateOTP();
+      user.otp = hashOtp(otpToSend);
+      user.otpExpiry = new Date(Date.now() + 10 * 60 * 1000);
+      await user.save();
 
       let emailSent = false;
       try {
@@ -444,10 +428,6 @@ export const login = async (req: Request, res: Response) => {
         emailSent = true;
       } catch (emailErr: any) {
         console.error('❌ Failed to send OTP email during unverified login:', emailErr?.message || emailErr);
-      }
-
-      if (!isProductionEnv()) {
-        console.log(`🔐 [DEV] Unverified login OTP for ${user.email}: ${otpToSend} (emailSent=${emailSent})`);
       }
 
       return res.status(403).json({
@@ -458,7 +438,6 @@ export const login = async (req: Request, res: Response) => {
         code: 'EMAIL_NOT_VERIFIED',
         email: user.email,
         emailSent,
-        ...(!isProductionEnv() && !emailSent ? { otp: otpToSend } : {}),
       });
     } else if (!user.isVerified && isPrivilegedRole) {
       user.isVerified = true;
@@ -670,7 +649,6 @@ export const debugUserStatus = async (req: Request, res: Response) => {
         email: user.email,
         role: user.role,
         isVerified: user.isVerified,
-        otp: user.otp,
         otpExpiry: user.otpExpiry
       }
     });
@@ -745,7 +723,7 @@ export const forgotPassword = async (req: Request, res: Response) => {
     const token = crypto.randomBytes(20).toString('hex');
     const expiry = new Date(Date.now() + 3600000);
 
-    user.resetToken = token;
+    user.resetToken = hashRefreshToken(token);
     user.resetTokenExpiry = expiry;
     await user.save();
 
@@ -774,7 +752,7 @@ export const resetPassword = async (req: Request, res: Response) => {
     const { token, newPassword } = req.body;
 
     const user = await User.findOne({
-      resetToken: token,
+      resetToken: hashRefreshToken(token),
       resetTokenExpiry: { $gt: new Date() },
     });
 
@@ -785,7 +763,12 @@ export const resetPassword = async (req: Request, res: Response) => {
     user.password = await bcrypt.hash(newPassword, 10);
     user.resetToken = null;
     user.resetTokenExpiry = null;
+    user.tokenVersion = Number(user.tokenVersion || 0) + 1;
     await user.save();
+    await AuthSession.updateMany(
+      { userId: user._id, active: true },
+      { $set: { active: false, revokedAt: new Date() } }
+    );
 
     return res.json({ success: true, message: 'Password updated successfully' });
   } catch {
@@ -803,7 +786,7 @@ export const resendOtp = async (req: Request, res: Response) => {
     }
 
     const otp = generateOTP();
-    user.otp = otp;
+    user.otp = hashOtp(otp);
     user.otpExpiry = new Date(Date.now() + 10 * 60 * 1000);
     await user.save();
 
@@ -822,14 +805,12 @@ export const resendOtp = async (req: Request, res: Response) => {
     }
 
     if (!isProductionEnv()) {
-      console.log(`🔐 [DEV] Resend OTP for ${normalizedEmail}: ${otp} (emailSent=${emailSent})`);
       return res.json({
         success: true,
         emailSent,
         message: emailSent
           ? 'Verification code sent to your email.'
           : 'Verification code generated, but email could not be sent (configure SMTP_USER and SMTP_PASS in backend/.env).',
-        otp,
       });
     }
 
@@ -850,12 +831,12 @@ export const verifyOtp = async (req: Request, res: Response) => {
       return res.status(404).json({ success: false, message: 'User not found' });
     }
 
-    const isOtpInvalid = !user.otp || String(user.otp) !== submittedOtp;
+    const isOtpInvalid = !user.otp || !verifyOtpHash(submittedOtp, String(user.otp));
     const isOtpExpired = !user.otpExpiry || user.otpExpiry < new Date();
 
     if (isOtpInvalid || isOtpExpired) {
       const newOtp = generateOTP();
-      user.otp = newOtp;
+      user.otp = hashOtp(newOtp);
       user.otpExpiry = new Date(Date.now() + 10 * 60 * 1000);
       await user.save();
 
@@ -875,7 +856,6 @@ export const verifyOtp = async (req: Request, res: Response) => {
       }
 
       if (!isProductionEnv()) {
-        console.log(`🔐 [DEV] Replacement OTP for ${normalizedEmail}: ${newOtp} (emailSent=${newOtpEmailSent})`);
         return res.status(400).json({
           success: false,
           message: newOtpEmailSent
@@ -883,7 +863,6 @@ export const verifyOtp = async (req: Request, res: Response) => {
             : 'Invalid or expired OTP. A new verification code was generated (SMTP not configured locally).',
           newOtpSent: newOtpEmailSent,
           emailSent: newOtpEmailSent,
-          otp: newOtp
         });
       }
 
@@ -951,17 +930,15 @@ export const sendPhoneOtp = async (req: Request, res: Response) => {
     }
 
     const phoneOtp = generateOTP();
-    userDoc.phoneOtp = phoneOtp;
+    userDoc.phoneOtp = hashOtp(phoneOtp);
     userDoc.phoneOtpExpiry = new Date(Date.now() + 10 * 60 * 1000);
     userDoc.phone = phone;
     await userDoc.save();
 
     if (process.env.NODE_ENV !== 'production') {
-      console.log(`📱 [DEV] Phone OTP for ${phone}: ${phoneOtp}`);
       return res.json({
         success: true,
         message: 'OTP sent to phone number',
-        otp: phoneOtp
       });
     }
 
@@ -997,7 +974,7 @@ export const verifyPhoneOtp = async (req: Request, res: Response) => {
       return res.status(404).json({ success: false, message: 'User not found' });
     }
 
-    const isOtpInvalid = !userDoc.phoneOtp || String(userDoc.phoneOtp) !== String(otp).trim();
+    const isOtpInvalid = !userDoc.phoneOtp || !verifyOtpHash(String(otp).trim(), String(userDoc.phoneOtp));
     const isOtpExpired = !userDoc.phoneOtpExpiry || userDoc.phoneOtpExpiry < new Date();
 
     if (isOtpInvalid || isOtpExpired) {

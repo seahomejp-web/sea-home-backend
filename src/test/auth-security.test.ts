@@ -8,6 +8,7 @@ import {
   createAuthCredentials,
   rotateRefreshTokenHash,
 } from '../services/auth-token.service';
+import { hashOtp, verifyOtp } from '../services/otp.service';
 
 describe('authentication persistence contracts', () => {
   it('creates distinct access and refresh tokens for a persisted session', () => {
@@ -94,5 +95,13 @@ describe('authentication persistence contracts', () => {
 
     expect(next).not.toHaveBeenCalled();
     expect(res.statusCode).toBe(401);
+  });
+
+  it('stores hashed OTP values and rejects wrong OTP codes', () => {
+    const hash = hashOtp('123456');
+
+    expect(hash).not.toBe('123456');
+    expect(verifyOtp('123456', hash)).toBe(true);
+    expect(verifyOtp('654321', hash)).toBe(false);
   });
 });

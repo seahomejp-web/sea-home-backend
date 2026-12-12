@@ -103,10 +103,9 @@ const seedMockUsers = async () => {
         console.log('='.repeat(70));
 
         console.log('\n' + '🔐'.repeat(35));
-        console.log(`   VERIFICATION CODE (OTP)`);
+        console.log(`   VERIFICATION CODE STORED AS HASH`);
         console.log('🔐'.repeat(35));
         console.log(`   📧 Email: ${user.email}`);
-        console.log(`   🔢 OTP Code: ${otp}`);
         console.log(`   ⏰ Expires: ${otpExpiry}`);
         console.log(`   📍 Location in MongoDB Compass:`);
         console.log(`      → Database: ${dbName}`);
