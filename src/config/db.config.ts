@@ -60,8 +60,8 @@ const connectDB = async () => {
     connectTimeoutMS: 10000,
   };
 
-  // Railway MongoDB and similar self-hosted Mongo instances use credentials
-  // stored in the "admin" database while MONGO_URL omits authSource.
+  // Some self-hosted MongoDB instances store credentials in the "admin"
+  // database while the connection URI omits authSource.
   const hasCredentials = /^mongodb:\/\/[^/@]+:[^/@]*@/i.test(mongoURI);
   const hasExplicitAuthSource = /[?&]authSource=/i.test(mongoURI);
   if (!isCosmosDB && hasCredentials && !hasExplicitAuthSource) {

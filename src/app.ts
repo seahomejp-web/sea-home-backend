@@ -32,7 +32,7 @@ connectDB();
 
 const app = express();
 
-// Trust Railway / reverse proxy headers (X-Forwarded-For, X-Forwarded-Proto)
+// Trust the Render reverse proxy headers (X-Forwarded-For, X-Forwarded-Proto).
 app.set('trust proxy', 1);
 
 // Security and CORS configuration

@@ -84,7 +84,7 @@ io.on('connection', (socket) => {
   });
 });
 
-// Railway, Render, and Azure require binding to 0.0.0.0 on the assigned PORT
+// Render requires binding to 0.0.0.0 on its assigned PORT.
 const port: number = config.PORT;
 const host: string = '0.0.0.0';
 
@@ -97,16 +97,8 @@ server.listen(port, host, () => {
   console.log(`🔗 Backend URL: ${config.BACKEND_URL}`);
   console.log(`🔧 Allowed origins:`, allowedOrigins);
 
-  if (process.env.RAILWAY_ENVIRONMENT || process.env.RAILWAY_PUBLIC_DOMAIN) {
-    console.log(`🚂 Railway mode (${process.env.RAILWAY_ENVIRONMENT || 'production'})`);
-    if (process.env.RAILWAY_PUBLIC_DOMAIN) {
-      console.log(`🌍 Railway Public Domain: https://${process.env.RAILWAY_PUBLIC_DOMAIN}`);
-    }
-  } else if (process.env.RENDER) {
+  if (process.env.RENDER) {
     console.log('☁️ Render mode');
-  } else if (process.env.WEBSITE_HOSTNAME) {
-    console.log('☁️ Azure App Service mode');
-    console.log(`🌍 Website Hostname: ${process.env.WEBSITE_HOSTNAME}`);
   } else {
     console.log('🏠 Local development mode');
   }

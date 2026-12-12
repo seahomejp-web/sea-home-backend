@@ -3,8 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import dotenv from 'dotenv';
 
-// Load local .env once before reading process.env (only when a .env file exists,
-// avoiding noisy 0-variable logs in hosted environments like Railway).
+// Load local .env once before reading process.env (only when a .env file exists).
 const envPaths = [
   path.resolve(__dirname, '../../.env'),
   path.resolve(process.cwd(), '.env'),
@@ -37,13 +36,7 @@ export interface EnvironmentConfig {
   GOOGLE_SHEETS_WEBHOOK_SECRET?: string;
 }
 
-const isHostedEnvironment = Boolean(
-  process.env.RAILWAY_ENVIRONMENT ||
-  process.env.RAILWAY_PROJECT_ID ||
-  process.env.RAILWAY_PUBLIC_DOMAIN ||
-  process.env.RENDER ||
-  process.env.WEBSITE_HOSTNAME
-);
+const isHostedEnvironment = Boolean(process.env.RENDER);
 
 const nodeEnv = process.env.NODE_ENV || (isHostedEnvironment ? 'production' : 'development');
 const isProduction = nodeEnv === 'production';
@@ -99,19 +92,16 @@ if (rawJwtSecret && (!isProduction || rawJwtSecret !== PLACEHOLDER_JWT_SECRET)) 
   jwtSecret = crypto.randomBytes(48).toString('hex');
   console.warn(
     '⚠️  WARNING: JWT_SECRET is not set to a secure value in production. ' +
-    'Generated a temporary random secret for this process — set JWT_SECRET in your Railway service variables so login sessions persist across restarts.'
+    'Generated a temporary random secret for this process — set JWT_SECRET in the Render service environment so login sessions persist across restarts.'
   );
 } else {
   jwtSecret = PLACEHOLDER_JWT_SECRET;
 }
 
-// Resolve MongoDB URI across Railway, Render, Azure Cosmos, and local env conventions.
+// Resolve MongoDB URI across Render, Azure Cosmos, and local env conventions.
 const rawMongoURI = (
   process.env.MONGO_URI ||
   process.env.MONGODB_URI ||
-  process.env.MONGO_URL ||
-  process.env.MONGO_PRIVATE_URL ||
-  process.env.MONGO_PUBLIC_URL ||
   process.env.AZURE_COSMOS_DB_CONNECTION_STRING
 )?.trim();
 
@@ -119,21 +109,16 @@ const hasRemoteMongoUri = Boolean(rawMongoURI && !isLocalMongoUri(rawMongoURI));
 if (isProduction && !hasRemoteMongoUri) {
   console.error(
     '❌ WARNING: No remote MongoDB connection string is configured in production. ' +
-    'Set MONGO_URI or MONGO_URL (for example by linking a Railway MongoDB service) in your Railway variables.'
+    'Set MONGO_URI (or AZURE_COSMOS_DB_CONNECTION_STRING for Cosmos DB) in the Render service environment.'
   );
 }
 
-const railwayPublicUrl = process.env.RAILWAY_PUBLIC_DOMAIN
-  ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN.replace(/^https?:\/\//i, '').replace(/\/+$/, '')}`
-  : undefined;
-
 const frontendUrl =
   normalizeOrigin(process.env.FRONTEND_URL) ||
-  (isProduction ? 'https://seahomenet.com' : 'http://localhost:3000');
+  (isProduction ? 'https://www.seahomenet.com' : 'http://localhost:3000');
 
 const backendUrl =
   normalizeOrigin(process.env.BACKEND_URL) ||
-  normalizeOrigin(railwayPublicUrl) ||
   normalizeOrigin(process.env.RENDER_EXTERNAL_URL) ||
   `http://localhost:${port}`;
 
@@ -150,8 +135,6 @@ const allowedOrigins = Array.from(
       'http://192.168.11.68:3001',
       'https://seahomenet.com',
       'https://www.seahomenet.com',
-      'https://ashy-sky-0e1fdde00.6.azurestaticapps.net',
-      'https://blue-field-0aab21800.6.azurestaticapps.net',
       frontendUrl,
       backendUrl,
       ...extraOrigins,
@@ -162,9 +145,7 @@ const allowedOrigins = Array.from(
 );
 
 const explicitDbName = process.env.DB_NAME?.trim();
-const defaultUploadsDir = process.env.RAILWAY_VOLUME_MOUNT_PATH
-  ? path.join(process.env.RAILWAY_VOLUME_MOUNT_PATH, 'uploads')
-  : path.join(process.cwd(), 'uploads');
+const defaultUploadsDir = path.join(process.cwd(), 'uploads');
 
 // Environment Configuration
 const config: EnvironmentConfig = {

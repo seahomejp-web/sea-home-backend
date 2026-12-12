@@ -2,6 +2,7 @@ services:
   - type: web
     name: seahomenet-backend
     runtime: node
+    region: singapore
     plan: starter
     buildCommand: npm ci --include=dev && npm run build
     startCommand: npm start

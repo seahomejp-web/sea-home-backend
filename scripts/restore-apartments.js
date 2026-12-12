@@ -1,5 +1,5 @@
 // Plain Node.js script (no ts-node) to restore apartments by clearing deletedAt.
-// Safe to run in Azure App Service SSH where devDependencies are not installed.
+// This script runs with the production dependencies installed by the service.
 //
 // Usage:
 //   node scripts/restore-apartments.js
