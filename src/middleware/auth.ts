@@ -2,6 +2,10 @@ import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import { JWTPayload } from '../types';
 import config from '../config/environment.config';
+import mongoose from 'mongoose';
+import AuthSession from '../models/auth-session.model';
+import TokenBlacklist from '../models/token-blacklist.model';
+import User from '../models/user.model';
 
 // Extend Express Request interface to include user
 declare global {
@@ -24,7 +28,7 @@ const normalizePayload = (payload: any) => {
   return payload;
 };
 
-export const authMiddleware = (req: Request, res: Response, next: NextFunction): void => {
+export const authMiddleware = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     const authHeader = req.headers.authorization;
     
@@ -38,15 +42,48 @@ export const authMiddleware = (req: Request, res: Response, next: NextFunction):
 
     const token = authHeader.substring(7);
     const decoded = normalizePayload(jwt.verify(token, config.JWT_SECRET) as any);
-    
-    // Debug logging for role extraction
-    console.log('🔍 authMiddleware - JWT decoded:', {
-      id: decoded.id,
-      role: decoded.role,
-      type: decoded.type,
-      allFields: Object.keys(decoded),
-      fullDecoded: decoded
-    });
+
+    if (!decoded.id || !decoded.jti || !decoded.sid) {
+      res.status(401).json({ success: false, message: 'Invalid or expired token' });
+      return;
+    }
+
+    if (mongoose.connection.readyState !== 1) {
+      res.status(503).json({ success: false, message: 'Database connection unavailable. Please try again later.' });
+      return;
+    }
+
+    const [blacklisted, session, user] = await Promise.all([
+      TokenBlacklist.exists({ jti: decoded.jti }),
+      AuthSession.findOne({
+        sessionId: decoded.sid,
+        userId: decoded.id,
+        active: true,
+        expiresAt: { $gt: new Date() },
+      }),
+      User.findById(decoded.id).select('role isVerified deletedAt tokenVersion'),
+    ]);
+
+    if (blacklisted || !session || !user || user.deletedAt) {
+      res.status(401).json({ success: false, message: 'Invalid or expired token' });
+      return;
+    }
+
+    const tokenVersion = Number(decoded.tokenVersion ?? 0);
+    if (tokenVersion !== Number(user.tokenVersion || 0)) {
+      res.status(401).json({ success: false, message: 'Invalid or expired token' });
+      return;
+    }
+
+    if (decoded.role !== user.role) {
+      res.status(401).json({ success: false, message: 'Invalid or expired token' });
+      return;
+    }
+
+    await AuthSession.updateOne(
+      { _id: session._id },
+      { $set: { lastUsedAt: new Date() } }
+    );
     
     req.user = decoded as JWTPayload;
     next();

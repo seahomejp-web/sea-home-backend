@@ -35,6 +35,7 @@ export interface IUser extends Document {
   phoneVerified?: boolean;
   phoneOtp?: string | null;
   phoneOtpExpiry?: Date | null;
+  tokenVersion: number;
   createdByAgent?: mongoose.Types.ObjectId | string;
   createdByUser?: string;
   clientStatus?: 'pending' | 'in-progress' | 'done';
@@ -85,6 +86,7 @@ const UserSchema = new Schema<IUser>(
     phoneVerified: { type: Boolean, default: false },
     phoneOtp: { type: String, default: null },
     phoneOtpExpiry: { type: Date, default: null },
+    tokenVersion: { type: Number, default: 0, min: 0 },
 
     createdByAgent: { type: Schema.Types.Mixed, ref: 'User', default: null },
     createdByUser: { type: String, default: null },
