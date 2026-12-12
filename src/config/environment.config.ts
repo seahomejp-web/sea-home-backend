@@ -1,4 +1,3 @@
-import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import dotenv from 'dotenv';
@@ -89,11 +88,7 @@ let jwtSecret: string;
 if (rawJwtSecret && (!isProduction || rawJwtSecret !== PLACEHOLDER_JWT_SECRET)) {
   jwtSecret = rawJwtSecret;
 } else if (isProduction) {
-  jwtSecret = crypto.randomBytes(48).toString('hex');
-  console.warn(
-    '⚠️  WARNING: JWT_SECRET is not set to a secure value in production. ' +
-    'Generated a temporary random secret for this process — set JWT_SECRET in the Render service environment so login sessions persist across restarts.'
-  );
+  throw new Error('JWT_SECRET must be configured with a secure value in production');
 } else {
   jwtSecret = PLACEHOLDER_JWT_SECRET;
 }
@@ -107,9 +102,8 @@ const rawMongoURI = (
 
 const hasRemoteMongoUri = Boolean(rawMongoURI && !isLocalMongoUri(rawMongoURI));
 if (isProduction && !hasRemoteMongoUri) {
-  console.error(
-    '❌ WARNING: No remote MongoDB connection string is configured in production. ' +
-    'Set MONGO_URI (or AZURE_COSMOS_DB_CONNECTION_STRING for Cosmos DB) in the Render service environment.'
+  throw new Error(
+    'MONGO_URI or AZURE_COSMOS_DB_CONNECTION_STRING must be configured in production'
   );
 }
 

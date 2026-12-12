@@ -10,8 +10,19 @@ import {
 } from '../services/auth-token.service';
 import { hashOtp, verifyOtp } from '../services/otp.service';
 import authRoutes from '../routes/auth.routes';
+import fs from 'fs';
+import path from 'path';
 
 describe('authentication persistence contracts', () => {
+  it('keeps real credentials out of backend environment examples', () => {
+    const envExample = fs.readFileSync(
+      path.resolve(process.cwd(), '.env.example'),
+      'utf8'
+    );
+
+    expect(envExample).not.toMatch(/mongodb(?:\+srv):\/\/(?!<)[^:\s]+:[^@\s]+@/i);
+    expect(envExample).not.toMatch(/GOOGLE_APP_PASSWORD=(?!replace-with-google-app-password(?:\s|$))[^#\r\n]+/i);
+  });
   it('does not expose legacy debug or test-auth endpoints', () => {
     const paths = (authRoutes.stack as any[])
       .filter((layer: any) => layer.route)
