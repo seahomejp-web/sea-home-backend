@@ -59,6 +59,10 @@ export const getApartmentApplicationsByApartment = async (req: Request, res: Res
 
 export const getAllApartmentApplications = async (req: Request, res: Response) => {
   try {
+    if ((req as any).user?.role !== 'admin') {
+      return res.status(403).json({ success: false, message: 'Admin access required' });
+    }
+
     const apps = await ApartmentApplication.find({})
       .populate('apartment', 'title location rent layout area images propertyAddress')
       .populate({
@@ -142,10 +146,24 @@ export const getCompanyApartmentApplications = async (req: Request, res: Respons
 export const getApartmentApplicationById = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
+    const requester = (req as any).user;
     const app = await ApartmentApplication.findById(id)
-      .populate('apartment', 'title location rent layout area images propertyAddress description')
+      .populate('apartment', 'company title location rent layout area images propertyAddress description')
       .populate('reviewedBy', 'name email');
     if (!app) return res.status(404).json({ success: false, message: 'Application not found' });
+
+    const requesterId = String(requester?.id || requester?.userId || requester?._id || '');
+    const applicantId = String((app.user as any)?._id || app.user || '');
+    const apartmentCompanyId = String((app.apartment as any)?.company?._id || (app.apartment as any)?.company || '');
+    const canAccess =
+      requester?.role === 'admin' ||
+      (requester?.role === 'user' && applicantId === requesterId) ||
+      (requester?.role === 'company' && apartmentCompanyId === requesterId);
+
+    if (!canAccess) {
+      return res.status(403).json({ success: false, message: 'Access denied' });
+    }
+
     return res.json({ success: true, data: app });
   } catch (err) {
     console.error('getApartmentApplicationById error:', err);
@@ -156,8 +174,30 @@ export const getApartmentApplicationById = async (req: Request, res: Response) =
 export const updateApartmentApplicationStatus = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
+    const requester = (req as any).user;
+    if (requester?.role !== 'admin' && requester?.role !== 'company') {
+      return res.status(403).json({ success: false, message: 'Company or admin access required' });
+    }
+
+    const existingApplication = await ApartmentApplication.findById(id).populate('apartment', 'company');
+    if (!existingApplication) {
+      return res.status(404).json({ success: false, message: 'Application not found' });
+    }
+
+    if (requester.role === 'company') {
+      const requesterId = String(requester.id || requester.userId || requester._id || '');
+      const apartmentCompanyId = String(
+        (existingApplication.apartment as any)?.company?._id ||
+        (existingApplication.apartment as any)?.company ||
+        ''
+      );
+      if (apartmentCompanyId !== requesterId) {
+        return res.status(403).json({ success: false, message: 'Access denied' });
+      }
+    }
+
     const { status, reviewNotes } = req.body;
-    const reviewerId = (req as any).user?.id;
+    const reviewerId = requester.id || requester.userId || requester._id;
 
     const app = await ApartmentApplication.findByIdAndUpdate(
       id,
@@ -262,8 +302,15 @@ export const updateApartmentApplicationTracking = async (req: Request, res: Resp
 
 export const deleteApartmentApplication = async (req: Request, res: Response) => {
   try {
+    if ((req as any).user?.role !== 'admin') {
+      return res.status(403).json({ success: false, message: 'Admin access required' });
+    }
+
     const { id } = req.params;
-    await ApartmentApplication.findByIdAndDelete(id);
+    const application = await ApartmentApplication.findByIdAndDelete(id);
+    if (!application) {
+      return res.status(404).json({ success: false, message: 'Application not found' });
+    }
     return res.json({ success: true });
   } catch (err) {
     console.error('deleteApartmentApplication error:', err);

@@ -269,6 +269,48 @@ export const updateInquiryStatus = async (req: AuthedRequest, res: Response) => 
   }
 };
 
+export const replyToInquiry = async (req: AuthedRequest, res: Response) => {
+  try {
+    if (!req.user) return res.status(401).json({ message: 'Unauthorized' });
+
+    const reply = typeof req.body?.reply === 'string' ? req.body.reply.trim() : '';
+    if (!reply) return res.status(400).json({ message: 'Reply is required' });
+
+    const inquiry = await Inquiry.findById(req.params.id).populate('apartment');
+    if (!inquiry || inquiry.deletedAt) {
+      return res.status(404).json({ message: 'Inquiry not found' });
+    }
+
+    if (req.user.role !== 'admin') {
+      const apartment = inquiry.apartment as any;
+      if (
+        req.user.role !== 'company' ||
+        !apartment ||
+        apartment.company?.toString() !== req.user.id
+      ) {
+        return res.status(403).json({ message: 'Access denied' });
+      }
+    }
+
+    inquiry.reply = reply;
+    inquiry.repliedAt = new Date();
+    inquiry.status = 'replied';
+    await inquiry.save();
+
+    const io = getSocketIO();
+    io.to(`user_${inquiry.user}`).emit('notification', {
+      type: 'inquiry_replied',
+      inquiryId: inquiry._id,
+      message: 'Your inquiry has received a reply.',
+    });
+
+    return res.json({ success: true, data: inquiry });
+  } catch (err: any) {
+    console.error('replyToInquiry error:', err.message || err);
+    return res.status(500).json({ message: 'Failed to reply to inquiry' });
+  }
+};
+
 // Delete Inquiry (Admin Only)
 export const deleteInquiry = async (req: AuthedRequest, res: Response) => {
   try {

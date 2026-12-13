@@ -349,6 +349,67 @@ export const updateVisitRequestStatus: RequestHandler = async (req, res) => {
   }
 };
 
+export const updateVisitRequest: RequestHandler = async (req, res) => {
+  try {
+    if (!req.user || req.user.role !== 'user') {
+      return res.status(403).json({ message: 'User access only' });
+    }
+
+    const visitRequest = await VisitRequest.findById(req.params.id);
+    if (!visitRequest || visitRequest.deletedAt) {
+      return res.status(404).json({ message: 'Visit request not found' });
+    }
+
+    if (visitRequest.userId.toString() !== req.user.id) {
+      return res.status(403).json({ message: 'Not authorized to update this visit request' });
+    }
+
+    if (visitRequest.status !== 'pending') {
+      return res.status(400).json({ message: 'Only pending visit requests can be updated' });
+    }
+
+    const updateData: Partial<Pick<
+      typeof visitRequest,
+      'preferredDate' | 'preferredTime' | 'additionalNotes'
+    >> = {};
+
+    if (req.body.preferredDate !== undefined) {
+      const preferredDate = new Date(req.body.preferredDate);
+      if (!Number.isFinite(preferredDate.getTime())) {
+        return res.status(400).json({ message: 'Invalid preferred date' });
+      }
+      updateData.preferredDate = preferredDate;
+    }
+    if (req.body.preferredTime !== undefined) {
+      if (typeof req.body.preferredTime !== 'string' || !req.body.preferredTime.trim()) {
+        return res.status(400).json({ message: 'Invalid preferred time' });
+      }
+      updateData.preferredTime = req.body.preferredTime.trim();
+    }
+    if (req.body.additionalNotes !== undefined) {
+      if (typeof req.body.additionalNotes !== 'string') {
+        return res.status(400).json({ message: 'Invalid additional notes' });
+      }
+      updateData.additionalNotes = req.body.additionalNotes;
+    }
+
+    if (Object.keys(updateData).length === 0) {
+      return res.status(400).json({ message: 'No editable fields provided' });
+    }
+
+    Object.assign(visitRequest, updateData);
+    await visitRequest.save();
+    return res.json({
+      success: true,
+      data: visitRequest,
+      message: 'Visit request updated successfully',
+    });
+  } catch (err: any) {
+    console.error('updateVisitRequest error:', err.message || err);
+    return res.status(500).json({ message: 'Failed to update visit request' });
+  }
+};
+
 /**
  * Get visit request by ID
  */

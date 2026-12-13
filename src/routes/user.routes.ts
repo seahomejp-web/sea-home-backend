@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { softDeleteUser, getUsers, getUserProfile, getAgents, generateSeaHomeCredentials, changeSeaHomeEmail, checkSeahomeEmailAvailability, findUserBySeahomeEmail, searchUsersByEmail, updateUser, changePassword, uploadUserAvatar } from '../controllers/user.controller';
+import { softDeleteUser, getUsers, getUserProfile, updateOwnUserProfile, getAgents, generateSeaHomeCredentials, changeSeaHomeEmail, checkSeahomeEmailAvailability, findUserBySeahomeEmail, searchUsersByEmail, updateUser, changePassword, uploadUserAvatar } from '../controllers/user.controller';
 import { authMiddleware, isAdmin, isAdminOrAgent } from '../middleware/auth';
 import { uploadSingle } from '../utils/upload';
 
@@ -7,6 +7,7 @@ const router = Router();
 
 router.get('/', authMiddleware, isAdminOrAgent, getUsers);
 router.get('/profile', authMiddleware, getUserProfile);
+router.put('/profile', authMiddleware, updateOwnUserProfile);
 router.post('/change-password', authMiddleware, changePassword);
 router.post('/:id/upload-avatar', authMiddleware, (req, res, next) => {
   uploadSingle.single('avatar')(req, res, (error) => {

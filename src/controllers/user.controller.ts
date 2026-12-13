@@ -80,6 +80,48 @@ export const getUserProfile = async (req: Request, res: Response) => {
   }
 };
 
+export const updateOwnUserProfile = async (req: Request, res: Response) => {
+  try {
+    const requester = (req as any).user;
+    const userId = requester?.id || requester?.userId || requester?._id;
+    if (!userId) {
+      return res.status(401).json({ success: false, message: 'User not authenticated' });
+    }
+
+    const updateData: { name?: string; phone?: string } = {};
+    if (req.body?.name !== undefined) {
+      if (typeof req.body.name !== 'string' || !req.body.name.trim()) {
+        return res.status(400).json({ success: false, message: 'Name must not be empty' });
+      }
+      updateData.name = req.body.name.trim();
+    }
+    if (req.body?.phone !== undefined) {
+      if (typeof req.body.phone !== 'string') {
+        return res.status(400).json({ success: false, message: 'Phone must be a string' });
+      }
+      updateData.phone = req.body.phone.trim();
+    }
+    if (Object.keys(updateData).length === 0) {
+      return res.status(400).json({ success: false, message: 'No editable fields provided' });
+    }
+
+    const user = await User.findByIdAndUpdate(
+      userId,
+      { $set: updateData },
+      { new: true, runValidators: true }
+    ).select('-password -otp -otpExpiry -resetToken -resetTokenExpiry');
+
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'User not found' });
+    }
+
+    return res.json({ success: true, data: user, message: 'Profile updated successfully' });
+  } catch (error: any) {
+    console.error('Update own user profile error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to update profile' });
+  }
+};
+
 export const changePassword = async (req: Request, res: Response) => {
   try {
     const requester = (req as any).user;

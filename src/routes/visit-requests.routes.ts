@@ -8,6 +8,7 @@ import {
   cancelVisitRequest,
   completeVisitRequest,
   updateVisitRequestStatus,
+  updateVisitRequest,
   getVisitRequestById,
   getApartmentVisitRequests,
   deleteVisitRequest,
@@ -34,6 +35,7 @@ router.get('/apartment/:apartmentId', getApartmentVisitRequests);
 
 // ID-based routes (must come after more specific routes)
 router.get('/:id', getVisitRequestById);
+router.put('/:id', updateVisitRequest);
 router.delete('/:id', deleteVisitRequest);
 router.patch('/:id/status', updateVisitRequestStatus);
 router.put('/:id/confirm', confirmVisitRequest);

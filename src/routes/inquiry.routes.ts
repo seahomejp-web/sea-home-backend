@@ -4,6 +4,7 @@ import {
   getAllInquiries,
   getMyInquiries,
   getCompanyInquiries,
+  replyToInquiry,
   updateInquiryStatus,
   deleteInquiry,
   getInquiryAnalytics
@@ -20,6 +21,7 @@ router.get('/me', getMyInquiries);
 
 // Company
 router.get('/company', getCompanyInquiries);
+router.post('/:id/reply', replyToInquiry);
 router.put('/:id/status', updateInquiryStatus);
 
 // Admin

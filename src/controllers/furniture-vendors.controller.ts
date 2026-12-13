@@ -102,6 +102,20 @@ export const loginFurnitureVendor = async (req: Request, res: Response) => {
       });
     }
 
+    if (!vendor.isActive) {
+      return res.status(403).json({
+        success: false,
+        message: 'This vendor account is inactive'
+      });
+    }
+
+    if (!vendor.isVerified) {
+      return res.status(403).json({
+        success: false,
+        message: 'Account pending admin verification'
+      });
+    }
+
     const sessionId = crypto.randomUUID();
     const credentials = createAuthCredentials({
       userId: String(vendor._id),

@@ -1,7 +1,6 @@
 import { Request, Response } from 'express';
 import Furniture from '../models/furniture.model';
 import FurnitureVendor from '../models/furniture-vendor.model';
-import User from '../models/user.model';
 import { uploadToLocal } from '../utils/uploadToLocal';
 
 interface AuthedRequest extends Request {
@@ -169,43 +168,12 @@ export const createFurniture = async (req: AuthedRequest, res: Response) => {
       });
     }
 
-    // Check if user is a furniture vendor (either dedicated vendor or user with furniture_vendor role)
-    let vendor;
-    if (userRole === 'furniture_vendor') {
-      // User with furniture_vendor role - get user details and create virtual vendor object
-      const user = await User.findById(userId);
-      if (!user) {
-        return res.status(404).json({
-          success: false,
-          message: 'User not found'
-        });
-      }
-      
-      vendor = {
-        _id: userId,
-        companyName: user.name || 'Furniture Vendor',
-        email: user.email,
-        contactPerson: user.name || 'Contact Person',
-        phone: user.phone || '',
-        address: '', // User model doesn't have address field
-        status: 'active',
-        rating: 0,
-        totalProducts: 0,
-        totalSales: 0,
-        commission: 0,
-        isVerified: user.isVerified || true,
-        createdAt: new Date(),
-        updatedAt: new Date()
-      };
-    } else {
-      // Dedicated furniture vendor - check if exists
-      vendor = await FurnitureVendor.findById(userId);
-      if (!vendor) {
-        return res.status(404).json({
-          success: false,
-          message: 'Vendor not found'
-        });
-      }
+    const vendor = await FurnitureVendor.findById(userId);
+    if (!vendor) {
+      return res.status(404).json({
+        success: false,
+        message: 'Vendor not found'
+      });
     }
 
     const furnitureData = {
