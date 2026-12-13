@@ -36,7 +36,7 @@ router.get('/:id', getApartmentById);
 
 // Protected - with error handling for file uploads
 router.post('/', authMiddleware, (req, res, next) => {
-  upload.array('images', 15)(req, res, (err: any) => {
+  upload.array('images', 5)(req, res, (err: any) => {
     if (err) {
       console.error('❌ File upload error:', err);
       let errorMessage = 'File upload failed';
@@ -63,7 +63,7 @@ router.post('/', authMiddleware, (req, res, next) => {
 
 // Upload images for an existing apartment (used by admin edit modal)
 router.post('/:id/upload-images', authMiddleware, (req, res, next) => {
-  upload.array('images', 15)(req, res, (err: any) => {
+  upload.array('images', 5)(req, res, (err: any) => {
     if (err) {
       console.error('❌ File upload error:', err);
       let errorMessage = 'File upload failed';

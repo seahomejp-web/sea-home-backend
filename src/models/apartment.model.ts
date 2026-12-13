@@ -97,15 +97,30 @@ export interface IApartment extends Document {
   propertyAddress: string;
   location: string;
   googleMapsUrl?: string;
+  listingPurpose?: string;
+  countryCode?: string;
+  currency?: string;
+  billingPeriod?: string;
+  areaUnit?: string;
+  region?: string;
+  postalCode?: string;
+  bathrooms?: number;
+  maxGuests?: number;
+  nearestStation?: string;
+  roadAccess?: string;
   nearbyStations: NearbyStation[];
   amenities: string[];
   visaType: string;
+  furnished: boolean;
+  visaFriendly: boolean;
+  petFriendly: boolean;
+  noGuarantor: boolean;
   isFeatured: boolean;
   latitude?: number;
   longitude?: number;
   images: string[];
   company: mongoose.Types.ObjectId;
-  status: 'active' | 'rejected' | 'applied' | 'sold';
+  status: 'active' | 'inactive' | 'rejected' | 'applied' | 'sold';
   contactEmail?: string;
   contactPhone?: string;
   agentName?: string;
@@ -138,6 +153,17 @@ const ApartmentSchema = new Schema<IApartment>({
   propertyAddress: { type: String, required: true },
   location: { type: String, required: true },
   googleMapsUrl: { type: String },
+  listingPurpose: { type: String, default: 'rent' },
+  countryCode: { type: String, default: 'JP' },
+  currency: { type: String, default: 'JPY' },
+  billingPeriod: { type: String, default: 'monthly' },
+  areaUnit: { type: String, default: 'sqm' },
+  region: { type: String },
+  postalCode: { type: String },
+  bathrooms: { type: Number },
+  maxGuests: { type: Number },
+  nearestStation: { type: String },
+  roadAccess: { type: String },
   nearbyStations: [{
     name: { type: String, required: true },
     line: { type: String },
@@ -146,6 +172,10 @@ const ApartmentSchema = new Schema<IApartment>({
   }],
   amenities: { type: [String], default: [] },
   visaType: { type: String },
+  furnished: { type: Boolean, default: false },
+  visaFriendly: { type: Boolean, default: false },
+  petFriendly: { type: Boolean, default: false },
+  noGuarantor: { type: Boolean, default: false },
   isFeatured: { type: Boolean, default: false },
   latitude: Number,
   longitude: Number,
@@ -156,7 +186,7 @@ const ApartmentSchema = new Schema<IApartment>({
   roomNumbers: { type: [String], default: [] },
   additionalDetails: { type: String },
   company: { type: Schema.Types.ObjectId, ref: 'User', required: true },
-  status: { type: String, enum: ['active', 'rejected', 'applied', 'sold'], default: 'active' },
+  status: { type: String, enum: ['active', 'inactive', 'rejected', 'applied', 'sold'], default: 'active' },
   deletedAt: { type: Date, default: null },
 }, { timestamps: true });
 

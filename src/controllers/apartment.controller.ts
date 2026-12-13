@@ -5,6 +5,8 @@
 // import { v4 as uuidv4 } from 'uuid';
 // import path from 'path';
 // import { uploadToLocal } from '../utils/uploadToLocal';
+import { uploadImageToCloudinary } from '../utils/cloudinary';
+import { buildPropertyEmailPayload, sendPropertyActionEmail } from '../utils/propertyEmail';
 
 // export interface ApartmentRequest extends Request {
 //   files: Express.Multer.File[];
@@ -689,13 +691,13 @@ export const createApartment = async (req: ApartmentRequest, res: Response) => {
     console.log('✅ createApartment: Role check passed - User has permission to create apartment');
 
     const files = req.files;
-    if (!files || files.length < 1 || files.length > 15) {
-      return res.status(400).json({ message: 'Upload 1 to 15 images only' });
+    if (!files || files.length < 1 || files.length > 5) {
+      return res.status(400).json({ message: 'Upload 1 to 5 images only' });
     }
 
     const imageUrls = await Promise.all(
       files.map(file =>
-        uploadToLocal(file.buffer, file.originalname, file.mimetype, 'apartments')
+        uploadImageToCloudinary(file.buffer, file.originalname, file.mimetype, 'properties')
       )
     );
 
@@ -737,7 +739,7 @@ export const createApartment = async (req: ApartmentRequest, res: Response) => {
     }
 
     // Convert numeric fields
-    const numericFields = ['rent', 'deposit', 'keyMoney', 'maintenanceFee', 'bedrooms', 'area', 'latitude', 'longitude'];
+    const numericFields = ['rent', 'deposit', 'keyMoney', 'maintenanceFee', 'bedrooms', 'bathrooms', 'maxGuests', 'area', 'latitude', 'longitude'];
     const apartmentData: any = {
       title: req.body.title,
       type: req.body.type || req.body.propertyType, 
@@ -746,8 +748,18 @@ export const createApartment = async (req: ApartmentRequest, res: Response) => {
       propertyAddress: req.body.propertyAddress || req.body.address, 
       location: req.body.location,
       googleMapsUrl: req.body.googleMapsUrl,
+      listingPurpose: req.body.listingPurpose || 'rent',
+      countryCode: req.body.countryCode || 'JP',
+      currency: req.body.currency || 'JPY',
+      billingPeriod: req.body.billingPeriod || 'monthly',
+      areaUnit: req.body.areaUnit || 'sqm',
+      region: req.body.region || undefined,
+      postalCode: req.body.postalCode || undefined,
+      nearestStation: req.body.nearestStation || undefined,
+      roadAccess: req.body.roadAccess || undefined,
       visaType: visaType.join(', '),
       furnished: req.body.furnished === 'true' || req.body.furnished === true,
+      visaFriendly: req.body.visaFriendly === 'true' || req.body.visaFriendly === true,
       petFriendly: req.body.petFriendly === 'true' || req.body.petFriendly === true,
       noGuarantor: req.body.noGuarantor === 'true' || req.body.noGuarantor === true,
       amenities: amenities,
@@ -785,10 +797,8 @@ export const createApartment = async (req: ApartmentRequest, res: Response) => {
       apartmentData.availableTo = new Date(req.body.availableTo);
     }
 
-    if (userRole === 'user') {
-      apartmentData.status = 'applied';
-    } else if (!apartmentData.status) {
-      apartmentData.status = 'active';
+    if (!apartmentData.status) {
+      apartmentData.status = req.body.status || 'active';
     }
     
     console.log('🏠 Final apartment data:', apartmentData);
@@ -817,6 +827,13 @@ export const createApartment = async (req: ApartmentRequest, res: Response) => {
       title: apartment.title,
       message: `A new apartment was created by ${user.role}`,
     });
+
+    const creatorEmail = (req as any).user?.email || apartment.contactEmail;
+    if (creatorEmail) {
+      void sendPropertyActionEmail(
+        buildPropertyEmailPayload(creatorEmail, (req as any).user?.name, 'created', apartment)
+      );
+    }
 
     res.status(201).json({ success: true, message: 'Apartment created', data: apartment });
   } catch (err: any) {
@@ -915,11 +932,12 @@ export const updateApartment = async (req: ApartmentRequest, res: Response) => {
     if (req.user?.role !== 'admin') {
       delete updatedData.company;
       delete updatedData.agentId;
-      delete updatedData.status;
       delete updatedData.isFeatured;
 
-      if (req.user?.role === 'user') {
-        updatedData.status = 'applied';
+      // Allow owners to toggle listing status between active, inactive (booking disabled), and sold
+      const allowedOwnerStatuses = ['active', 'inactive', 'sold'];
+      if (updatedData.status && !allowedOwnerStatuses.includes(updatedData.status)) {
+        delete updatedData.status;
       }
     }
 
@@ -930,11 +948,18 @@ export const updateApartment = async (req: ApartmentRequest, res: Response) => {
       'keyMoney',
       'maintenanceFee',
       'bedrooms',
+      'bathrooms',
+      'maxGuests',
       'area',
+      'latitude',
+      'longitude',
     ];
     for (const field of numericFields) {
-      if (req.body[field] !== undefined) {
-        updatedData[field] = Number(req.body[field]);
+      if (req.body[field] !== undefined && req.body[field] !== '') {
+        const parsed = Number(req.body[field]);
+        if (!Number.isNaN(parsed)) {
+          updatedData[field] = parsed;
+        }
       }
     }
 
@@ -1056,6 +1081,13 @@ export const updateApartment = async (req: ApartmentRequest, res: Response) => {
     Object.assign(apartment, updatedData);
     await apartment.save();
 
+    const updaterEmail = (req as any).user?.email || apartment.contactEmail;
+    if (updaterEmail) {
+      void sendPropertyActionEmail(
+        buildPropertyEmailPayload(updaterEmail, (req as any).user?.name, 'updated', apartment)
+      );
+    }
+
     console.log('✅ Apartment updated successfully');
 
     res.json({
@@ -1112,7 +1144,7 @@ export const uploadApartmentImages = async (req: ApartmentRequest, res: Response
     }
 
     const imageUrls = await Promise.all(
-      files.map((file) => uploadToLocal(file.buffer, file.originalname, file.mimetype, 'apartments'))
+      files.map((file) => uploadImageToCloudinary(file.buffer, file.originalname, file.mimetype, 'properties'))
     );
 
     return res.json({
@@ -1142,6 +1174,13 @@ export const softDeleteApartment = async (req: Request, res: Response) => {
 
     const deletedApartment = await Apartment.findByIdAndUpdate(id, { deletedAt: new Date() });
     if (!deletedApartment) return res.status(404).json({ message: 'Apartment not found' });
+
+    const deleterEmail = (req as any).user?.email || deletedApartment.contactEmail;
+    if (deleterEmail) {
+      void sendPropertyActionEmail(
+        buildPropertyEmailPayload(deleterEmail, (req as any).user?.name, 'deleted', deletedApartment)
+      );
+    }
 
     res.json({ success: true, message: 'Apartment soft deleted' });
   } catch {

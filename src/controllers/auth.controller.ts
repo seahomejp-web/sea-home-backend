@@ -183,6 +183,7 @@ export const register = async (req: Request, res: Response) => {
 
     const { email, password, name, visaType, phone, role } = req.body;
     const normalizedEmail = normalizeEmail(email);
+    const trimmedPhone = typeof phone === 'string' ? phone.trim() : '';
 
     let createdByUser: string | null = null;
     try {
@@ -202,6 +203,13 @@ export const register = async (req: Request, res: Response) => {
       return res.status(400).json({
         success: false,
         message: 'Email and password are required'
+      });
+    }
+
+    if (!trimmedPhone) {
+      return res.status(400).json({
+        success: false,
+        message: 'Phone number is required'
       });
     }
 
@@ -236,7 +244,7 @@ export const register = async (req: Request, res: Response) => {
       existing.isVerified = false;
       existing.deletedAt = undefined;
       if (visaType) existing.visaType = visaType;
-      if (phone) existing.phone = phone;
+      if (trimmedPhone) existing.phone = trimmedPhone;
       if (createdByUser) existing.createdByUser = createdByUser;
       user = await existing.save();
     } else {
@@ -249,7 +257,7 @@ export const register = async (req: Request, res: Response) => {
         otpExpiry,
         isVerified: false,
         ...(visaType ? { visaType } : {}),
-        ...(phone ? { phone } : {}),
+        ...(trimmedPhone ? { phone: trimmedPhone } : {}),
         ...(createdByUser ? { createdByUser } : {}),
       };
 

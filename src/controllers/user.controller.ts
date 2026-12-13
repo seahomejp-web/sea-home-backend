@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import User from '../models/user.model';
 import Company from '../models/company.model';
 import { uploadToLocal } from '../utils/uploadToLocal';
+import { uploadImageToCloudinary } from '../utils/cloudinary';
 
 export const getUsers = async (_req: Request, res: Response) => {
   try {
@@ -176,11 +177,11 @@ export const uploadUserAvatar = async (req: Request, res: Response) => {
       return res.status(404).json({ success: false, message: 'User not found' });
     }
 
-    const avatarUrl = await uploadToLocal(
+    const avatarUrl = await uploadImageToCloudinary(
       req.file.buffer,
       req.file.originalname,
       req.file.mimetype,
-      `users/${id}/avatars`
+      'profiles'
     );
     user.avatar = avatarUrl;
     await user.save();
