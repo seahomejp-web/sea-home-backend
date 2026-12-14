@@ -4,7 +4,7 @@ import jwt from 'jsonwebtoken';
 import crypto from 'crypto';
 import mongoose from 'mongoose';
 import User from '../models/user.model';
-import nodemailer from 'nodemailer';
+// Email delivery is handled by the frontend mail service.
 import fetch from 'node-fetch';
 import config from '../config/environment.config';
 import AuthSession from '../models/auth-session.model';
@@ -12,7 +12,6 @@ import TokenBlacklist from '../models/token-blacklist.model';
 import { createAuthCredentials, hashRefreshToken, isValidObjectId } from '../services/auth-token.service';
 import { generateOtp, hashOtp, verifyOtp as verifyOtpHash } from '../services/otp.service';
 import FurnitureVendor from '../models/furniture-vendor.model';
-import { resolveSmtpConfig } from '../utils/smtp-config';
 
 // Utility: normalize and decode email from clients that may send URL-encoded values
 const normalizeEmail = (raw: unknown): string => {
@@ -37,50 +36,7 @@ const isPlaceholderValue = (val: string): boolean => {
 
 const isProductionEnv = (): boolean => config.NODE_ENV === 'production';
 
-const createTransporter = () => {
-  const smtp = resolveSmtpConfig(process.env);
-  const user = smtp.user;
-  const pass = smtp.pass;
-  if (isPlaceholderValue(user) || isPlaceholderValue(pass)) return null;
-
-  const isProduction = isProductionEnv();
-  const host = smtp.host;
-  const port = smtp.port;
-  const secure =
-    smtp.secure !== undefined ? smtp.secure : port === 465;
-  const service = smtp.service;
-
-  const transportOptions: any = host
-    ? {
-        host,
-        port: port || (secure ? 465 : 587),
-        secure,
-        auth: { user, pass },
-      }
-    : {
-        service: service || 'Gmail',
-        auth: { user, pass },
-      };
-
-  if (!isProduction) {
-    transportOptions.tls = { rejectUnauthorized: false };
-  }
-
-  return nodemailer.createTransport(transportOptions);
-};
-
 const generateOTP = () => generateOtp();
-
-const getMailFrom = () => {
-  const smtp = resolveSmtpConfig(process.env);
-  return (
-    process.env.SMTP_FROM ||
-    process.env.MAIL_FROM ||
-    (smtp.user
-      ? `SeaHomeNet <${smtp.user}>`
-      : 'SeaHomeNet <no-reply@seahomenet.com>')
-  );
-};
 
 const buildWelcomeOtpEmail = (params: { name?: string; email: string; otp: string }) => {
   const name = (params.name || '').trim() || 'there';
@@ -152,24 +108,7 @@ const buildWelcomeOtpEmail = (params: { name?: string; email: string; otp: strin
   return { subject, html, text };
 };
 
-const sendOtpToEmail = async (params: { email: string; otp: string; name?: string }) => {
-  const transporter = createTransporter();
-  if (!transporter) {
-    const err: any = new Error('Email service is not configured (missing SMTP_USER/SMTP_PASS)');
-    err.code = 'EMAIL_NOT_CONFIGURED';
-    throw err;
-  }
-
-  const { subject, html, text } = buildWelcomeOtpEmail(params);
-  await transporter.sendMail({
-    from: getMailFrom(),
-    to: params.email,
-    subject,
-    text,
-    html,
-    replyTo: process.env.REPLY_TO || process.env.SUPPORT_EMAIL || undefined,
-  });
-};
+// sendOtpToEmail removed — OTP emails are dispatched by the frontend mail service.
 
 export const register = async (req: Request, res: Response) => {
   try {
@@ -299,43 +238,7 @@ export const register = async (req: Request, res: Response) => {
       });
     }
 
-    try {
-      await sendOtpToEmail({ email: normalizedEmail, otp, name: userName });
-      console.log('✅ OTP email sent successfully');
-    } catch (emailErr: any) {
-      console.error('❌ Failed to send OTP email:', emailErr?.message || emailErr);
-
-      if (!isProductionEnv()) {
-        return res.status(isReRegistration ? 200 : 201).json({
-          success: true,
-          message:
-            'Account saved, but verification email was not sent because SMTP is not configured in backend/.env. Use the local development code shown on screen or in the server console.',
-          data: {
-            userId: user._id,
-            email: user.email,
-            name: user.name,
-            role: user.role,
-            isVerified: user.isVerified,
-            emailSent: false,
-            otpExpiry: user.otpExpiry,
-          },
-        });
-      }
-
-      if (!isReRegistration) {
-        try {
-          await User.deleteOne({ _id: user._id });
-        } catch (cleanupErr) {
-          console.error('⚠️ Failed to cleanup user after email failure:', cleanupErr);
-        }
-      }
-
-      return res.status(503).json({
-        success: false,
-        message: 'We could not send your verification code email. Please try again in a few minutes.',
-      });
-    }
-
+    // Email delivery is handled by the frontend mail service using the response payload
     const responseData: any = {
       success: true,
       message: 'User registered successfully. Please check your email for the verification code.',
@@ -345,7 +248,14 @@ export const register = async (req: Request, res: Response) => {
         name: user.name,
         role: user.role,
         isVerified: user.isVerified,
-        emailSent: true,
+        otp,
+        emailSent: false,
+        emailPayload: {
+          type: 'verify_otp',
+          to: user.email,
+          userName: user.name,
+          otp,
+        },
       }
     };
 
@@ -432,22 +342,19 @@ export const login = async (req: Request, res: Response) => {
       user.otpExpiry = new Date(Date.now() + 10 * 60 * 1000);
       await user.save();
 
-      let emailSent = false;
-      try {
-        await sendOtpToEmail({ email: user.email, otp: otpToSend, name: user.name });
-        emailSent = true;
-      } catch (emailErr: any) {
-        console.error('❌ Failed to send OTP email during unverified login:', emailErr?.message || emailErr);
-      }
-
       return res.status(403).json({
         success: false,
-        message: emailSent
-          ? 'Please verify your email before logging in. A verification code has been sent to your email.'
-          : 'Please verify your email before logging in.',
+        message: 'Please verify your email before logging in. A verification code is being sent to your email.',
         code: 'EMAIL_NOT_VERIFIED',
         email: user.email,
-        emailSent,
+        otp: otpToSend,
+        emailSent: false,
+        emailPayload: {
+          type: 'verify_otp',
+          to: user.email,
+          userName: user.name,
+          otp: otpToSend,
+        },
       });
     } else if (!user.isVerified && isPrivilegedRole) {
       user.isVerified = true;
@@ -761,21 +668,16 @@ export const forgotPassword = async (req: Request, res: Response) => {
     user.resetTokenExpiry = expiry;
     await user.save();
 
-    try {
-      const transporter = createTransporter();
-      if (!transporter) throw new Error('Email not configured');
-
-      await transporter.sendMail({
-        from: getMailFrom(),
+    return res.json({
+      success: true,
+      message: 'Reset token generated',
+      emailPayload: {
+        type: 'password_reset',
         to: user.email,
-        subject: 'SeaHomeNet — Password reset',
-        html: `<p>Use this token to reset your password: <strong>${token}</strong></p>`,
-      });
-    } catch (error) {
-      console.error('❌ Failed to send reset email:', error);
-    }
-
-    return res.json({ success: true, message: 'Reset token generated' });
+        userName: user.name,
+        token,
+      },
+    });
   } catch {
     return res.status(500).json({ success: false, message: 'Failed to process reset request' });
   }
@@ -824,31 +726,18 @@ export const resendOtp = async (req: Request, res: Response) => {
     user.otpExpiry = new Date(Date.now() + 10 * 60 * 1000);
     await user.save();
 
-    let emailSent = false;
-    try {
-      await sendOtpToEmail({ email: normalizedEmail, otp, name: user.name });
-      emailSent = true;
-    } catch (error: any) {
-      console.error('❌ Failed to send OTP email on resend:', error?.message || error);
-      if (isProductionEnv()) {
-        return res.status(503).json({
-          success: false,
-          message: 'Could not send verification code. Please try again shortly.'
-        });
-      }
-    }
-
-    if (!isProductionEnv()) {
-      return res.json({
-        success: true,
-        emailSent,
-        message: emailSent
-          ? 'Verification code sent to your email.'
-          : 'Verification code generated, but email could not be sent (configure SMTP_USER and SMTP_PASS in backend/.env).',
-      });
-    }
-
-    return res.json({ success: true, emailSent: true, message: 'Verification code sent to your email.' });
+    return res.json({
+      success: true,
+      emailSent: false,
+      otp,
+      message: 'Verification code generated.',
+      emailPayload: {
+        type: 'verify_otp',
+        to: normalizedEmail,
+        userName: user.name,
+        otp,
+      },
+    });
   } catch {
     return res.status(500).json({ success: false, message: 'Failed to process resend OTP' });
   }
@@ -874,37 +763,18 @@ export const verifyOtp = async (req: Request, res: Response) => {
       user.otpExpiry = new Date(Date.now() + 10 * 60 * 1000);
       await user.save();
 
-      let newOtpEmailSent = false;
-      try {
-        await sendOtpToEmail({ email: normalizedEmail, otp: newOtp, name: user.name });
-        newOtpEmailSent = true;
-      } catch (error: any) {
-        console.error('❌ Failed to send new OTP email:', error?.message || error);
-        if (isProductionEnv()) {
-          return res.status(503).json({
-            success: false,
-            message: 'Invalid or expired OTP. We could not send a new code right now — please try again shortly.',
-            newOtpSent: false,
-          });
-        }
-      }
-
-      if (!isProductionEnv()) {
-        return res.status(400).json({
-          success: false,
-          message: newOtpEmailSent
-            ? 'Invalid or expired OTP. A new OTP has been sent to your email.'
-            : 'Invalid or expired OTP. A new verification code was generated (SMTP not configured locally).',
-          newOtpSent: newOtpEmailSent,
-          emailSent: newOtpEmailSent,
-        });
-      }
-
       return res.status(400).json({
         success: false,
-        message: 'Invalid or expired OTP. A new OTP has been sent to your email.',
+        message: 'Invalid or expired OTP. A new OTP is being sent to your email.',
         newOtpSent: true,
-        emailSent: true
+        otp: newOtp,
+        emailSent: false,
+        emailPayload: {
+          type: 'verify_otp',
+          to: normalizedEmail,
+          userName: user.name,
+          otp: newOtp,
+        },
       });
     }
 

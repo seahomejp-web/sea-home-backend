@@ -6,7 +6,7 @@
 // import path from 'path';
 // import { uploadToLocal } from '../utils/uploadToLocal';
 import { uploadImageToCloudinary } from '../utils/cloudinary';
-import { buildPropertyEmailPayload, sendPropertyActionEmail } from '../utils/propertyEmail';
+// Email notifications are now dispatched by the frontend mail service upon receiving API responses.
 
 // export interface ApartmentRequest extends Request {
 //   files: Express.Multer.File[];
@@ -828,13 +828,6 @@ export const createApartment = async (req: ApartmentRequest, res: Response) => {
       message: `A new apartment was created by ${user.role}`,
     });
 
-    const creatorEmail = (req as any).user?.email || apartment.contactEmail;
-    if (creatorEmail) {
-      void sendPropertyActionEmail(
-        buildPropertyEmailPayload(creatorEmail, (req as any).user?.name, 'created', apartment)
-      );
-    }
-
     res.status(201).json({ success: true, message: 'Apartment created', data: apartment });
   } catch (err: any) {
     console.error('❌ Apartment creation error:', err);
@@ -1081,13 +1074,6 @@ export const updateApartment = async (req: ApartmentRequest, res: Response) => {
     Object.assign(apartment, updatedData);
     await apartment.save();
 
-    const updaterEmail = (req as any).user?.email || apartment.contactEmail;
-    if (updaterEmail) {
-      void sendPropertyActionEmail(
-        buildPropertyEmailPayload(updaterEmail, (req as any).user?.name, 'updated', apartment)
-      );
-    }
-
     console.log('✅ Apartment updated successfully');
 
     res.json({
@@ -1175,14 +1161,7 @@ export const softDeleteApartment = async (req: Request, res: Response) => {
     const deletedApartment = await Apartment.findByIdAndUpdate(id, { deletedAt: new Date() });
     if (!deletedApartment) return res.status(404).json({ message: 'Apartment not found' });
 
-    const deleterEmail = (req as any).user?.email || deletedApartment.contactEmail;
-    if (deleterEmail) {
-      void sendPropertyActionEmail(
-        buildPropertyEmailPayload(deleterEmail, (req as any).user?.name, 'deleted', deletedApartment)
-      );
-    }
-
-    res.json({ success: true, message: 'Apartment soft deleted' });
+    res.json({ success: true, message: 'Apartment soft deleted', data: deletedApartment });
   } catch {
     res.status(500).json({ message: 'Deletion failed' });
   }

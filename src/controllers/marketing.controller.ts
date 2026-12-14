@@ -1,49 +1,8 @@
 import { RequestHandler } from 'express';
-import nodemailer from 'nodemailer';
 import User from '../models/user.model';
 import Company from '../models/company.model';
 
 type AudienceRole = 'user' | 'company' | 'admin' | 'agent' | 'furniture_vendor' | 'marketing';
-
-const createTransporter = () => {
-  const user = process.env.SMTP_USER;
-  const pass = process.env.SMTP_PASS;
-  if (!user || !pass) return null;
-
-  const isProduction = process.env.NODE_ENV === 'production';
-
-  const host = process.env.SMTP_HOST;
-  const port = process.env.SMTP_PORT ? Number(process.env.SMTP_PORT) : undefined;
-  const secure = String(process.env.SMTP_SECURE || '').toLowerCase() === 'true';
-  const service = process.env.SMTP_SERVICE; // optional (e.g. "gmail")
-
-  const transportOptions: any =
-    host
-      ? {
-          host,
-          port: port || (secure ? 465 : 587),
-          secure,
-          auth: { user, pass },
-        }
-      : {
-          service: service || 'Gmail',
-          auth: { user, pass },
-        };
-
-  if (!isProduction) {
-    transportOptions.tls = { rejectUnauthorized: false };
-  }
-
-  return nodemailer.createTransport(transportOptions);
-};
-
-const getMailFrom = () => {
-  return (
-    process.env.SMTP_FROM ||
-    process.env.MAIL_FROM ||
-    (process.env.SMTP_USER ? `SeaHomeNet <${process.env.SMTP_USER}>` : 'SeaHomeNet <no-reply@seahomenet.com>')
-  );
-};
 
 const normalizeEmail = (raw: unknown) => String(raw || '').trim().toLowerCase();
 
@@ -137,15 +96,6 @@ export const sendBulkEmail: RequestHandler = async (req, res) => {
       return res.status(400).json({ success: false, message: 'HTML body is required' });
     }
 
-    const transporter = createTransporter();
-    if (!transporter) {
-      return res.status(400).json({
-        success: false,
-        message: 'Email service is not configured (missing SMTP_USER/SMTP_PASS)',
-        code: 'EMAIL_NOT_CONFIGURED',
-      });
-    }
-
     // Build recipient list using same source as listEmails
     const roles: AudienceRole[] = Array.isArray(audience?.roles) && audience.roles.length ? audience.roles : ['user'];
     const includeUsers = audience?.includeUsers !== false;
@@ -200,54 +150,20 @@ export const sendBulkEmail: RequestHandler = async (req, res) => {
       });
     }
 
-    // Send in small batches to avoid SMTP rate limits
-    const batchSize = process.env.MARKETING_EMAIL_BATCH_SIZE ? Number(process.env.MARKETING_EMAIL_BATCH_SIZE) : 25;
-    const delayMs = process.env.MARKETING_EMAIL_DELAY_MS ? Number(process.env.MARKETING_EMAIL_DELAY_MS) : 200;
-
-    let sent = 0;
-    const failures: Array<{ email: string; error: string }> = [];
-
-    for (let i = 0; i < recipients.length; i += batchSize) {
-      const batch = recipients.slice(i, i + batchSize);
-
-      // eslint-disable-next-line no-await-in-loop
-      const results = await Promise.allSettled(
-        batch.map((to) =>
-          transporter.sendMail({
-            from: getMailFrom(),
-            to,
-            subject: safeSubject,
-            html: safeHtml,
-            ...(safeText ? { text: safeText } : {}),
-          })
-        )
-      );
-
-      for (let j = 0; j < results.length; j++) {
-        const r = results[j];
-        const email = batch[j];
-        if (r.status === 'fulfilled') {
-          sent += 1;
-        } else {
-          failures.push({ email, error: String((r.reason as any)?.message || r.reason || 'Unknown error') });
-        }
-      }
-
-      // eslint-disable-next-line no-await-in-loop
-      if (i + batchSize < recipients.length) {
-        await new Promise((resolve) => setTimeout(resolve, delayMs));
-      }
-    }
-
+    // Email delivery is handled by the frontend mail service; return resolved recipients & content
     res.json({
       success: true,
       data: {
         recipients: recipients.length,
-        sent,
-        failed: failures.length,
-        failures: failures.slice(0, 50), // cap response size
+        recipientEmails: recipients,
+        subject: safeSubject,
+        html: safeHtml,
+        ...(safeText ? { text: safeText } : {}),
+        sent: 0,
+        failed: 0,
+        failures: [],
       },
-      message: testTo ? 'Test email sent' : 'Bulk email send completed',
+      message: 'Recipients resolved for frontend email delivery',
     });
   } catch (err: any) {
     console.error('sendBulkEmail error:', err.message || err);
