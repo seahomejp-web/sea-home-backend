@@ -301,9 +301,8 @@ export const getPublicApartments = async (req: Request, res: Response) => {
         // Not deleted
         const notDeleted = !apt.deletedAt || apt.deletedAt === null;
         
-        // Status check: accept if missing, null, or one of: active, applied, sold
-        // Reject only if status is explicitly 'rejected'
-        const validStatus = !apt.status || apt.status === null || ['active', 'applied', 'sold'].includes(apt.status);
+        // Status check: hide inactive & rejected from public listings; allow active & booking
+        const validStatus = !apt.status || apt.status === null || ['active', 'booking', 'applied', 'sold'].includes(apt.status);
         
         // Company filter (if provided)
         let matchesCompany = true;
@@ -927,8 +926,8 @@ export const updateApartment = async (req: ApartmentRequest, res: Response) => {
       delete updatedData.agentId;
       delete updatedData.isFeatured;
 
-      // Allow owners to toggle listing status between active, inactive (booking disabled), and sold
-      const allowedOwnerStatuses = ['active', 'inactive', 'sold'];
+      // Allow owners to toggle listing status between active, booking, inactive, and sold
+      const allowedOwnerStatuses = ['active', 'booking', 'inactive', 'sold'];
       if (updatedData.status && !allowedOwnerStatuses.includes(updatedData.status)) {
         delete updatedData.status;
       }

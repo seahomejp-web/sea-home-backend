@@ -120,7 +120,7 @@ export interface IApartment extends Document {
   longitude?: number;
   images: string[];
   company: mongoose.Types.ObjectId;
-  status: 'active' | 'inactive' | 'rejected' | 'applied' | 'sold';
+  status: 'active' | 'booking' | 'inactive' | 'rejected' | 'applied' | 'sold';
   contactEmail?: string;
   contactPhone?: string;
   agentName?: string;
@@ -186,7 +186,7 @@ const ApartmentSchema = new Schema<IApartment>({
   roomNumbers: { type: [String], default: [] },
   additionalDetails: { type: String },
   company: { type: Schema.Types.ObjectId, ref: 'User', required: true },
-  status: { type: String, enum: ['active', 'inactive', 'rejected', 'applied', 'sold'], default: 'active' },
+  status: { type: String, enum: ['active', 'booking', 'inactive', 'rejected', 'applied', 'sold'], default: 'active' },
   deletedAt: { type: Date, default: null },
 }, { timestamps: true });
 
