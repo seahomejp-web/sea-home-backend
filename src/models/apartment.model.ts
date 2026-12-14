@@ -95,6 +95,9 @@ export interface IApartment extends Document {
   availableFrom: Date;
   availableTo?: Date;
   propertyAddress: string;
+  city?: string;
+  prefecture?: string;
+  propertyOwnerCompany?: string;
   location: string;
   googleMapsUrl?: string;
   listingPurpose?: string;
@@ -120,7 +123,8 @@ export interface IApartment extends Document {
   longitude?: number;
   images: string[];
   company: mongoose.Types.ObjectId;
-  status: 'active' | 'booking' | 'inactive' | 'rejected' | 'applied' | 'sold';
+  status: 'active' | 'booking' | 'inactive' | 'draft' | 'rejected' | 'applied' | 'sold';
+  draftExpiresAt?: Date | null;
   contactEmail?: string;
   contactPhone?: string;
   agentName?: string;
@@ -151,6 +155,9 @@ const ApartmentSchema = new Schema<IApartment>({
   availableFrom: { type: Date, required: true },
   availableTo: { type: Date },
   propertyAddress: { type: String, required: true },
+  city: { type: String },
+  prefecture: { type: String },
+  propertyOwnerCompany: { type: String },
   location: { type: String, required: true },
   googleMapsUrl: { type: String },
   listingPurpose: { type: String, default: 'rent' },
@@ -186,8 +193,12 @@ const ApartmentSchema = new Schema<IApartment>({
   roomNumbers: { type: [String], default: [] },
   additionalDetails: { type: String },
   company: { type: Schema.Types.ObjectId, ref: 'User', required: true },
-  status: { type: String, enum: ['active', 'booking', 'inactive', 'rejected', 'applied', 'sold'], default: 'active' },
+  status: { type: String, enum: ['active', 'booking', 'inactive', 'draft', 'rejected', 'applied', 'sold'], default: 'active' },
+  draftExpiresAt: { type: Date, default: null },
   deletedAt: { type: Date, default: null },
 }, { timestamps: true });
+
+// Automatically delete draft apartments 48 hours after draftExpiresAt is set
+ApartmentSchema.index({ draftExpiresAt: 1 }, { expireAfterSeconds: 0 });
 
 export default mongoose.model<IApartment>('Apartment', ApartmentSchema);

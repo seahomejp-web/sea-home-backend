@@ -88,7 +88,17 @@ router.post('/:id/upload-images', authMiddleware, (req, res, next) => {
   });
 }, uploadApartmentImages as RequestHandler);
 
-router.put('/:id', authMiddleware, updateApartment as RequestHandler);
+router.put('/:id', authMiddleware, (req, res, next) => {
+  if (req.is('multipart/form-data')) {
+    return upload.array('images', 5)(req, res, (err: any) => {
+      if (err) {
+        return res.status(400).json({ success: false, message: err.message || 'File upload failed' });
+      }
+      next();
+    });
+  }
+  next();
+}, updateApartment as RequestHandler);
 router.put('/:id/reject', authMiddleware, rejectApartment);
 router.delete('/:id', authMiddleware, softDeleteApartment);
 router.patch('/:id/feature', authMiddleware, markAsFeatured);

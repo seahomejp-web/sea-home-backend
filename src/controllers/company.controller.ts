@@ -3,6 +3,7 @@ import Company from '../models/company.model';
 import User from '../models/user.model';
 import { io } from '../server';
 import { uploadToLocal } from '../utils/uploadToLocal';
+import { uploadImageToCloudinary } from '../utils/cloudinary';
 
 // Create company request
 export const requestCompanyRole = async (req: Request, res: Response) => {
@@ -560,23 +561,25 @@ export const updateCompany = async (req: Request, res: Response) => {
       }
     }
 
+    // Also sync name, phone, and logo (avatar) onto the User record so apartments populated with company show the logo
+    const userUpdate: any = {};
+    if (name) userUpdate.name = name.trim();
+    if (phone) userUpdate.phone = phone.trim();
+    if (logo !== undefined) userUpdate.avatar = logo;
+    if (Object.keys(userUpdate).length > 0) {
+      await User.findByIdAndUpdate(userId, { $set: userUpdate });
+    }
+
     const company = await Company.findOneAndUpdate(
       { user: userId }, 
       update, 
       { new: true }
     );
-    
-    if (!company) {
-      return res.status(404).json({ 
-        success: false,
-        message: 'Company not found' 
-      });
-    }
 
     res.json({ 
       success: true, 
       message: 'Company updated successfully', 
-      data: company 
+      data: company || { user: userId, ...update }
     });
   } catch (err: any) {
     console.error('Error updating company:', err);
@@ -625,27 +628,19 @@ export const uploadCompanyLogo = async (req: Request, res: Response) => {
       });
     }
 
-    // Upload company logo
-    const logoUrl = await uploadToLocal(
+    // Upload company logo to Cloudinary
+    const logoUrl = await uploadImageToCloudinary(
       file.buffer,
       file.originalname,
       file.mimetype,
       'company-logos'
     );
 
-    // Update company with logo URL
-    const company = await Company.findOneAndUpdate(
-      { user: userId },
-      { logo: logoUrl },
-      { new: true }
-    );
-
-    if (!company) {
-      return res.status(404).json({ 
-        success: false,
-        message: 'Company not found' 
-      });
-    }
+    // Save logo URL on both User (avatar) and Company (logo)
+    await Promise.all([
+      User.findByIdAndUpdate(userId, { $set: { avatar: logoUrl } }),
+      Company.findOneAndUpdate({ user: userId }, { $set: { logo: logoUrl } }, { new: true }),
+    ]);
 
     res.json({ 
       success: true, 

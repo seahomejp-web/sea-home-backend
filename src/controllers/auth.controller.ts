@@ -110,6 +110,48 @@ const buildWelcomeOtpEmail = (params: { name?: string; email: string; otp: strin
 
 // sendOtpToEmail removed — OTP emails are dispatched by the frontend mail service.
 
+// Auth validation & brute-force rate limiting helpers
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const PHONE_REGEX = /^[+]?[0-9\s\-()]{7,20}$/;
+const LOGIN_RATE_WINDOW_MS = 15 * 60 * 1000;
+const MAX_LOGIN_ATTEMPTS = 10;
+const loginAttemptsMap = new Map<string, { count: number; resetAt: number }>();
+
+const sanitizeText = (val: unknown): string =>
+  String(val || '').replace(/[<>]/g, '').trim();
+
+const getLoginAttemptKey = (req: Request, email: string): string => {
+  const ip = (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() || req.ip || 'unknown';
+  return `${ip}:${email}`;
+};
+
+const checkLoginRateLimit = (key: string): { blocked: boolean; retryAfterMinutes: number } => {
+  const now = Date.now();
+  const entry = loginAttemptsMap.get(key);
+  if (!entry || now > entry.resetAt) {
+    return { blocked: false, retryAfterMinutes: 0 };
+  }
+  if (entry.count >= MAX_LOGIN_ATTEMPTS) {
+    return { blocked: true, retryAfterMinutes: Math.max(1, Math.ceil((entry.resetAt - now) / 60000)) };
+  }
+  return { blocked: false, retryAfterMinutes: 0 };
+};
+
+const recordFailedLogin = (key: string): void => {
+  const now = Date.now();
+  const entry = loginAttemptsMap.get(key);
+  if (!entry || now > entry.resetAt) {
+    loginAttemptsMap.set(key, { count: 1, resetAt: now + LOGIN_RATE_WINDOW_MS });
+  } else {
+    entry.count += 1;
+    loginAttemptsMap.set(key, entry);
+  }
+};
+
+const clearLoginAttempts = (key: string): void => {
+  loginAttemptsMap.delete(key);
+};
+
 export const register = async (req: Request, res: Response) => {
   try {
     if (mongoose.connection.readyState !== 1) {
@@ -138,19 +180,36 @@ export const register = async (req: Request, res: Response) => {
       createdByUser = null;
     }
 
-    if (!normalizedEmail || !password) {
+    if (!normalizedEmail || !EMAIL_REGEX.test(normalizedEmail)) {
       return res.status(400).json({
         success: false,
-        message: 'Email and password are required'
+        message: 'Please provide a valid email address'
       });
     }
 
-    if (!trimmedPhone) {
+    if (typeof password !== 'string' || password.length < 8 || password.length > 128) {
       return res.status(400).json({
         success: false,
-        message: 'Phone number is required'
+        message: 'Password must be between 8 and 128 characters'
       });
     }
+
+    if (!/[A-Za-z]/.test(password) || !/[0-9]/.test(password)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Password must contain at least one letter and one number'
+      });
+    }
+
+    if (!trimmedPhone || !PHONE_REGEX.test(trimmedPhone)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please provide a valid phone number (7–20 digits)'
+      });
+    }
+
+    // Prevent privilege escalation: public registration only allows 'user' or 'company'
+    const safeRole = role === 'company' ? 'company' : 'user';
 
     const existing = await User.findOne({ email: normalizedEmail });
     if (existing && existing.isVerified && !existing.deletedAt) {
@@ -164,10 +223,15 @@ export const register = async (req: Request, res: Response) => {
     const otp = generateOTP();
     const otpExpiry = new Date(Date.now() + 10 * 60 * 1000);
 
-    let userName = String(name || '').trim();
+    let userName = sanitizeText(name);
     if (!userName) {
       userName = normalizedEmail.split('@')[0];
       console.warn('⚠️ Name not provided, using email prefix:', userName);
+    } else if (userName.length < 2 || userName.length > 80) {
+      return res.status(400).json({
+        success: false,
+        message: 'Name must be between 2 and 80 characters'
+      });
     }
 
     let user: any;
@@ -177,7 +241,7 @@ export const register = async (req: Request, res: Response) => {
       // Allow re-registering an unverified (or soft-deleted) account by refreshing OTP and credentials
       existing.name = userName;
       existing.password = hashed;
-      existing.role = (role || existing.role || 'user') as any;
+      existing.role = safeRole as any;
       existing.otp = hashOtp(otp);
       existing.otpExpiry = otpExpiry;
       existing.isVerified = false;
@@ -191,7 +255,7 @@ export const register = async (req: Request, res: Response) => {
         email: normalizedEmail,
         password: hashed,
         name: userName,
-        role: role || 'user',
+        role: safeRole,
         otp: hashOtp(otp),
         otpExpiry,
         isVerified: false,
@@ -309,9 +373,26 @@ export const login = async (req: Request, res: Response) => {
     const { email, password } = req.body;
     const normalizedEmail = normalizeEmail(email);
 
+    if (!normalizedEmail || !EMAIL_REGEX.test(normalizedEmail) || typeof password !== 'string' || !password || password.length > 128) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please enter a valid email and password'
+      });
+    }
+
+    const attemptKey = getLoginAttemptKey(req, normalizedEmail);
+    const rateCheck = checkLoginRateLimit(attemptKey);
+    if (rateCheck.blocked) {
+      return res.status(429).json({
+        success: false,
+        message: `Too many failed login attempts. Please try again in ${rateCheck.retryAfterMinutes} minute(s).`
+      });
+    }
+
     const user = await User.findOne({ email: normalizedEmail, deletedAt: null });
 
     if (!user) {
+      recordFailedLogin(attemptKey);
       return res.status(401).json({
         success: false,
         message: 'Invalid email or password'
@@ -320,11 +401,14 @@ export const login = async (req: Request, res: Response) => {
 
     const isMatch = await bcrypt.compare(password, user.password);
     if (!isMatch) {
+      recordFailedLogin(attemptKey);
       return res.status(401).json({
         success: false,
         message: 'Invalid email or password'
       });
     }
+
+    clearLoginAttempts(attemptKey);
 
     const userRoleString = String(user.role || '');
     const isFurnitureVendor = userRoleString.toLowerCase() === 'furniture_vendor';
@@ -456,6 +540,16 @@ export const logoutAll = async (req: Request, res: Response) => {
         { $set: { active: false, revokedAt: new Date() } }
       ),
     ] as any[];
+    if (payload.jti) {
+      const expiresAt = payload.exp ? new Date(payload.exp * 1000) : new Date(Date.now() + 15 * 60 * 1000);
+      revoke.push(
+        TokenBlacklist.updateOne(
+          { jti: payload.jti },
+          { $setOnInsert: { jti: payload.jti, userId: payload.id, reason: 'logout_all', expiresAt } },
+          { upsert: true }
+        )
+      );
+    }
     if (payload.role !== 'furniture_vendor') {
       revoke.push(
         User.updateOne(

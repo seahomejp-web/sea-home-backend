@@ -24,7 +24,7 @@ import { uploadImageToCloudinary } from '../utils/cloudinary';
 // export const getApartmentById = async (req: Request, res: Response): Promise<void> => {
 //   try {
 //     const { id } = req.params;
-//     const apartment = await Apartment.findById(id).populate('company', 'id name email phone');
+//     const apartment = await Apartment.findById(id).populate('company', 'id name email phone avatar logo companyLogo');
 //     if (!apartment) {
 //       res.status(404).json({
 //         success: false,
@@ -183,7 +183,7 @@ import { uploadImageToCloudinary } from '../utils/cloudinary';
 //       deletedAt: null,
 //       status: 'active',
 //       isFeatured: true
-//     }).populate('company', 'name email phone');
+//     }).populate('company', 'name email phone avatar logo companyLogo');
 
 //     res.json({ success: true, data: apartments });
 //   } catch (err) {
@@ -595,7 +595,7 @@ export const getPublicApartments = async (req: Request, res: Response) => {
 export const getApartmentById = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    const apartment = await Apartment.findById(id).populate('company', 'id name email phone');
+    const apartment = await Apartment.findById(id).populate('company', 'id name email phone avatar logo companyLogo');
     if (!apartment || apartment.deletedAt) {
       return res.status(404).json({ success: false, message: 'Apartment not found' });
     }
@@ -689,16 +689,19 @@ export const createApartment = async (req: ApartmentRequest, res: Response) => {
 
     console.log('✅ createApartment: Role check passed - User has permission to create apartment');
 
-    const files = req.files;
-    if (!files || files.length < 1 || files.length > 5) {
+    const files = req.files || [];
+    const isDraft = req.body.status === 'draft';
+    if ((!isDraft && files.length < 1) || files.length > 5) {
       return res.status(400).json({ message: 'Upload 1 to 5 images only' });
     }
 
-    const imageUrls = await Promise.all(
-      files.map(file =>
-        uploadImageToCloudinary(file.buffer, file.originalname, file.mimetype, 'properties')
-      )
-    );
+    const imageUrls = files.length > 0
+      ? await Promise.all(
+          files.map(file =>
+            uploadImageToCloudinary(file.buffer, file.originalname, file.mimetype, 'properties')
+          )
+        )
+      : [];
 
     let rentItems = [], initialCostItems = []
     let nearbyStations: NearbyStation[] = [];
@@ -796,7 +799,22 @@ export const createApartment = async (req: ApartmentRequest, res: Response) => {
       apartmentData.availableTo = new Date(req.body.availableTo);
     }
 
-    if (!apartmentData.status) {
+    if (req.body.status === 'draft') {
+      apartmentData.status = 'draft';
+      apartmentData.draftExpiresAt = new Date(Date.now() + 48 * 60 * 60 * 1000);
+      if (!apartmentData.title) apartmentData.title = 'Untitled Property Draft';
+      if (!apartmentData.description) apartmentData.description = apartmentData.title;
+      if (!apartmentData.type) apartmentData.type = 'Apartment';
+      if (apartmentData.rent === undefined || isNaN(Number(apartmentData.rent))) apartmentData.rent = 0;
+      if (!apartmentData.layout) apartmentData.layout = '1K';
+      if (apartmentData.bedrooms === undefined || isNaN(Number(apartmentData.bedrooms))) apartmentData.bedrooms = 0;
+      if (apartmentData.area === undefined || isNaN(Number(apartmentData.area))) apartmentData.area = 0;
+      if (!apartmentData.propertyAddress) apartmentData.propertyAddress = 'Draft Address';
+      if (!apartmentData.location) apartmentData.location = 'Draft Location';
+      if (!apartmentData.availableFrom || isNaN(new Date(apartmentData.availableFrom).getTime())) {
+        apartmentData.availableFrom = new Date();
+      }
+    } else if (!apartmentData.status) {
       apartmentData.status = req.body.status || 'active';
     }
     
@@ -921,16 +939,99 @@ export const updateApartment = async (req: ApartmentRequest, res: Response) => {
     }
 
     const updatedData: any = { ...req.body };
+
+    // Parse JSON array fields when submitted via multipart/form-data
+    const jsonArrayFields = ['rentItems', 'initialCostItems', 'nearbyStations', 'amenities', 'visaType', 'roomNumbers'];
+    for (const field of jsonArrayFields) {
+      if (typeof updatedData[field] === 'string') {
+        try {
+          updatedData[field] = JSON.parse(updatedData[field]);
+        } catch {
+          if (field === 'visaType' || field === 'amenities' || field === 'roomNumbers') {
+            updatedData[field] = updatedData[field].split(',').map((s: string) => s.trim()).filter(Boolean);
+          } else {
+            delete updatedData[field];
+          }
+        }
+      }
+    }
+
+    // Parse retained existingImages URLs if provided
+    let retainedExistingImages: string[] | null = null;
+    if (req.body.existingImages !== undefined) {
+      try {
+        const parsed = typeof req.body.existingImages === 'string'
+          ? JSON.parse(req.body.existingImages)
+          : req.body.existingImages;
+        if (Array.isArray(parsed)) {
+          retainedExistingImages = parsed.filter((u: any) => typeof u === 'string' && u.trim().length > 0);
+        }
+      } catch {
+        retainedExistingImages = null;
+      }
+      delete updatedData.existingImages;
+    }
+
+    // Upload new image files to Cloudinary if sent via multipart/form-data
+    const uploadedFiles = Array.isArray(req.files) ? req.files : [];
+    if (uploadedFiles.length > 0) {
+      const uploadedUrls = await Promise.all(
+        uploadedFiles.map((file: Express.Multer.File) =>
+          uploadImageToCloudinary(file.buffer, file.originalname, file.mimetype, 'properties')
+        )
+      );
+      const baseImages = retainedExistingImages !== null ? retainedExistingImages : [];
+      updatedData.images = [...baseImages, ...uploadedUrls].slice(0, 5);
+    } else if (retainedExistingImages !== null) {
+      updatedData.images = retainedExistingImages.slice(0, 5);
+    } else if (updatedData.images !== undefined) {
+      if (Array.isArray(updatedData.images)) {
+        const validUrls = updatedData.images.filter((item: any) => typeof item === 'string' && item.trim().length > 0);
+        if (validUrls.length > 0) {
+          updatedData.images = validUrls;
+        } else {
+          delete updatedData.images;
+        }
+      } else {
+        delete updatedData.images;
+      }
+    }
     if (req.user?.role !== 'admin') {
       delete updatedData.company;
       delete updatedData.agentId;
       delete updatedData.isFeatured;
 
-      // Allow owners to toggle listing status between active, booking, inactive, and sold
-      const allowedOwnerStatuses = ['active', 'booking', 'inactive', 'sold'];
+      // Allow owners to toggle listing status between active, booking, inactive, draft, and sold
+      const allowedOwnerStatuses = ['active', 'booking', 'inactive', 'draft', 'sold'];
       if (updatedData.status && !allowedOwnerStatuses.includes(updatedData.status)) {
         delete updatedData.status;
       }
+    }
+
+    // Manage 48-hour auto-delete TTL and safe draft defaults
+    if (updatedData.status === 'draft') {
+      updatedData.draftExpiresAt = new Date(Date.now() + 48 * 60 * 60 * 1000);
+      if (!updatedData.propertyAddress) updatedData.propertyAddress = apartment.propertyAddress || 'Draft Address';
+      if (!updatedData.location) updatedData.location = apartment.location || 'Draft Location';
+      if (!updatedData.title) updatedData.title = apartment.title || 'Untitled Property Draft';
+      if (!updatedData.description) updatedData.description = apartment.description || updatedData.title;
+      if (!updatedData.type) updatedData.type = apartment.type || 'Apartment';
+      if (!updatedData.layout) updatedData.layout = apartment.layout || '1K';
+      if (Array.isArray(updatedData.nearbyStations)) {
+        updatedData.nearbyStations = updatedData.nearbyStations.filter((s: any) => s && s.name && String(s.name).trim());
+      }
+      if (Array.isArray(updatedData.rentItems)) {
+        updatedData.rentItems = updatedData.rentItems
+          .filter((i: any) => i && i.information && String(i.information).trim())
+          .map((i: any) => ({ information: String(i.information).trim(), price: Number(i.price) || 0 }));
+      }
+      if (Array.isArray(updatedData.initialCostItems)) {
+        updatedData.initialCostItems = updatedData.initialCostItems
+          .filter((i: any) => i && i.information && String(i.information).trim())
+          .map((i: any) => ({ information: String(i.information).trim(), price: Number(i.price) || 0 }));
+      }
+    } else if (updatedData.status && updatedData.status !== 'draft') {
+      updatedData.draftExpiresAt = null;
     }
 
     // Convert numbers (form-data comes as strings)
@@ -1185,7 +1286,7 @@ export const getFeaturedApartments = async (_req: Request, res: Response) => {
       deletedAt: null,
       status: 'active',
       isFeatured: true
-    }).populate('company', 'name email phone');
+    }).populate('company', 'name email phone avatar logo companyLogo');
 
     res.json({ success: true, data: apartments });
   } catch (err) {
@@ -1772,7 +1873,7 @@ export const getCompanyProperties = async (req: Request, res: Response) => {
       company: userId, 
       deletedAt: null 
     })
-      .populate('company', 'name email phone')
+      .populate('company', 'name email phone avatar logo companyLogo')
       .lean()
       .exec();
     
