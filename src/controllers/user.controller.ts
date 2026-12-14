@@ -89,7 +89,10 @@ export const updateOwnUserProfile = async (req: Request, res: Response) => {
       return res.status(401).json({ success: false, message: 'User not authenticated' });
     }
 
-    const updateData: { name?: string; phone?: string } = {};
+    const updateData: { name?: string; phone?: string; preferredLanguage?: 'en' | 'ja' } = {};
+    if (req.body?.preferredLanguage === 'en' || req.body?.preferredLanguage === 'ja') {
+      updateData.preferredLanguage = req.body.preferredLanguage;
+    }
     if (req.body?.name !== undefined) {
       if (typeof req.body.name !== 'string' || !req.body.name.trim()) {
         return res.status(400).json({ success: false, message: 'Name must not be empty' });

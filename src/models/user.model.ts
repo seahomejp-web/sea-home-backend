@@ -14,6 +14,7 @@ export interface IUser extends Document {
   region?: string;
   specializations?: string[];
   languages?: string[];
+  preferredLanguage?: 'en' | 'ja';
   certifications?: string[];
   stats?: Record<string, number>;
   rating?: number;
@@ -56,6 +57,7 @@ const UserSchema = new Schema<IUser>(
     visaType: { type: String },
     phone: { type: String },
     avatar: { type: String, default: null },
+    preferredLanguage: { type: String, enum: ['en', 'ja'], default: 'en' },
     bio: { type: String, default: '' },
     position: { type: String, default: '' },
     location: { type: String, default: '' },

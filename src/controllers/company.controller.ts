@@ -509,18 +509,38 @@ export const getMyCompany = async (req: Request, res: Response) => {
       });
     }
 
-    const company = await Company.findOne({ user: userId });
-    
-    if (!company) {
+    const [company, userDoc] = await Promise.all([
+      Company.findOne({ user: userId }),
+      User.findById(userId).select('name email phone avatar'),
+    ]);
+
+    if (!company && !userDoc) {
       return res.status(404).json({ 
         success: false,
         message: 'Company not found' 
       });
     }
 
+    const mergedData = company
+      ? {
+          ...company.toObject(),
+          logo: company.logo || userDoc?.avatar || '',
+          email: company.email || userDoc?.email || '',
+          phone: company.phone || userDoc?.phone || '',
+        }
+      : {
+          user: userId,
+          name: userDoc?.name || 'Company',
+          email: userDoc?.email || '',
+          phone: userDoc?.phone || '',
+          address: '',
+          logo: userDoc?.avatar || '',
+          supportedLanguages: [],
+        };
+
     res.json({ 
       success: true, 
-      data: company 
+      data: mergedData 
     });
   } catch (err: any) {
     console.error('Error fetching company:', err);
