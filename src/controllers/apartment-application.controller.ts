@@ -100,8 +100,6 @@ export const getCompanyApartmentApplications = async (req: Request, res: Respons
       return res.status(401).json({ success: false, message: 'User ID not found' });
     }
 
-    console.log('🏢 Fetching apartment applications for company:', userId);
-
     // First, get all apartments belonging to this company
     const companyApartments = await Apartment.find({ 
       company: userId, 
@@ -129,8 +127,6 @@ export const getCompanyApartmentApplications = async (req: Request, res: Respons
       .populate('user', 'name email phone')
       .populate('reviewedBy', 'name email')
       .sort({ createdAt: -1 });
-    
-    console.log(`✅ Found ${apps.length} applications for company properties`);
     
     return res.json({ success: true, data: apps });
   } catch (err: any) {
@@ -290,8 +286,6 @@ export const updateApartmentApplicationTracking = async (req: Request, res: Resp
       .populate('reviewedBy', 'name email');
 
     if (!app) return res.status(404).json({ success: false, message: 'Application not found' });
-    
-    console.log(`✅ Application ${id} tracking updated to ${trackingStage || 'N/A'} by ${updaterId}`);
     
     return res.json({ success: true, data: app, message: 'Tracking stage updated successfully' });
   } catch (err) {

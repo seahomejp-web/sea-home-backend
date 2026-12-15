@@ -47,40 +47,33 @@ setSocketIO(io);
 
 // Handle Socket.IO connections
 io.on('connection', (socket) => {
-  console.log('🔌 New client connected:', socket.id);
 
   socket.on('join', (data: { userId: string; role: string } | string) => {
     if (typeof data === 'string') {
       socket.join(data);
-      console.log(`👤 User joined room: ${data}`);
     } else {
       const userRoom = `user_${data.userId}`;
       const roleRoom = `role_${data.role}`;
       socket.join(userRoom);
       socket.join(roleRoom);
-      console.log(`👤 User joined rooms: ${userRoom}, ${roleRoom}`);
     }
   });
 
   socket.on('join_room', (room: string) => {
     socket.join(room);
-    console.log(`👤 User joined room directly: ${room}`);
   });
 
   socket.on('join_property_requests', (data: { userId: string; userEmail?: string } | string) => {
     if (typeof data === 'string') {
       const room = `property_requests_${data}`;
       socket.join(room);
-      console.log(`👤 User joined property requests room: ${room}`);
     } else {
       const room = `property_requests_${data.userId}`;
       socket.join(room);
-      console.log(`👤 User joined property requests room: ${room} (${data.userEmail || 'no email'})`);
     }
   });
 
   socket.on('disconnect', () => {
-    console.log('🔌 Client disconnected:', socket.id);
   });
 });
 
@@ -89,18 +82,9 @@ const port: number = config.PORT;
 const host: string = '0.0.0.0';
 
 server.listen(port, host, () => {
-  console.log('🚀 SeaHome Net Backend Server Started');
-  console.log(`📍 Environment: ${config.NODE_ENV}`);
-  console.log(`🌐 Server running on: http://${host}:${port}`);
-  console.log(`🔌 Socket.IO enabled on: ws://${host}:${port}`);
-  console.log(`🎨 Frontend URL: ${config.FRONTEND_URL}`);
-  console.log(`🔗 Backend URL: ${config.BACKEND_URL}`);
-  console.log(`🔧 Allowed origins:`, allowedOrigins);
 
   if (process.env.RENDER) {
-    console.log('☁️ Render mode');
   } else {
-    console.log('🏠 Local development mode');
   }
 });
 
@@ -118,7 +102,6 @@ const shutdown = async (reason: string, after?: () => void) => {
   forceExitTimer.unref();
 
   try {
-    console.log(`🛑 ${reason} received, shutting down gracefully`);
 
     try {
       io.close();
@@ -128,7 +111,6 @@ const shutdown = async (reason: string, after?: () => void) => {
 
     await new Promise<void>((resolve) => {
       server.close(() => {
-        console.log('✅ HTTP server closed');
         resolve();
       });
     });
@@ -136,7 +118,6 @@ const shutdown = async (reason: string, after?: () => void) => {
     try {
       if (mongoose.connection.readyState !== 0) {
         await mongoose.connection.close(false);
-        console.log('✅ MongoDB connection closed');
       }
     } catch (e: any) {
       console.warn('⚠️ Error closing MongoDB connection:', e?.message || e);

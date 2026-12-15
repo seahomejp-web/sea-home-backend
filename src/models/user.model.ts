@@ -15,6 +15,20 @@ export interface IUser extends Document {
   specializations?: string[];
   languages?: string[];
   preferredLanguage?: 'en' | 'ja';
+  portfolio?: {
+    headline?: string;
+    bio?: string;
+    location?: string;
+    yearsExperience?: number;
+    propertiesSold?: number;
+    successRate?: number;
+    specializations?: string[];
+    website?: string;
+    instagram?: string;
+    linkedin?: string;
+    youtube?: string;
+    whatsapp?: string;
+  };
   certifications?: string[];
   stats?: Record<string, number>;
   rating?: number;
@@ -58,6 +72,20 @@ const UserSchema = new Schema<IUser>(
     phone: { type: String },
     avatar: { type: String, default: null },
     preferredLanguage: { type: String, enum: ['en', 'ja'], default: 'en' },
+    portfolio: {
+      headline: { type: String, default: '' },
+      bio: { type: String, default: '' },
+      location: { type: String, default: '' },
+      yearsExperience: { type: Number, default: 5 },
+      propertiesSold: { type: Number, default: 100 },
+      successRate: { type: Number, default: 98 },
+      specializations: { type: [String], default: [] },
+      website: { type: String, default: '' },
+      instagram: { type: String, default: '' },
+      linkedin: { type: String, default: '' },
+      youtube: { type: String, default: '' },
+      whatsapp: { type: String, default: '' },
+    },
     bio: { type: String, default: '' },
     position: { type: String, default: '' },
     location: { type: String, default: '' },

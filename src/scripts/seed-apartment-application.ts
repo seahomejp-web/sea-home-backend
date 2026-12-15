@@ -46,16 +46,6 @@ async function run() {
       guaranteeCompanyStatus: 'pending',
       contractCancelled: false,
     });
-
-    console.log(
-      '✅ Inserted test apartment application with _id:',
-      (doc as any)._id?.toString?.() || String((doc as any)._id)
-    );
-    console.log(
-      'DB:',
-      (mongoose.connection as any).client?.s?.options?.dbName || 'sea-home-net-db'
-    );
-    console.log('Collection: apartmentapplications');
   } catch (err) {
     console.error('❌ Failed to insert test application:', err);
   } finally {

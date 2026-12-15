@@ -215,7 +215,6 @@ async function seedApartments() {
 
     if (existingCompany) {
       companyId = (existingCompany as any)._id.toString();
-      console.log('Using existing company:', existingCompany.name);
     } else {
       const company = new User({
         name: 'SeaHome Real Estate Agency',
@@ -228,7 +227,6 @@ async function seedApartments() {
 
       const savedCompany = await company.save();
       companyId = (savedCompany as any)._id.toString();
-      console.log('Created new company:', savedCompany.name);
     }
 
     const sampleApartmentsWithCompany = sampleApartments.map((apt) => ({
@@ -239,16 +237,11 @@ async function seedApartments() {
     }));
 
     await Apartment.deleteMany({});
-    console.log('Cleared existing apartments');
 
     const insertedApartments = await Apartment.insertMany(sampleApartmentsWithCompany);
-    console.log(`Successfully inserted ${insertedApartments.length} apartments`);
 
     insertedApartments.forEach((apt) => {
-      console.log(`${apt.title}: ${apt._id}`);
     });
-
-    console.log('Seeding completed successfully!');
   } catch (error) {
     console.error('Error seeding apartments:', error);
   } finally {

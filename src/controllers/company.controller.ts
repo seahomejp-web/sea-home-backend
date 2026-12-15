@@ -8,10 +8,6 @@ import { uploadImageToCloudinary } from '../utils/cloudinary';
 // Create company request
 export const requestCompanyRole = async (req: Request, res: Response) => {
   try {
-    console.log('📝 Company request received:', {
-      body: req.body,
-      user: req.user
-    });
 
     const { 
       name, 
@@ -48,8 +44,6 @@ export const requestCompanyRole = async (req: Request, res: Response) => {
       return res.status(401).json({ message: 'User ID not found in token' });
     }
 
-    console.log('✅ User ID extracted:', userId);
-
     // Validate required fields
     const companyName = name?.trim();
     if (!companyName || companyName === '') {
@@ -63,12 +57,9 @@ export const requestCompanyRole = async (req: Request, res: Response) => {
         message: 'Company name is required' 
       });
     }
-    
-    console.log('✅ Company name validated:', companyName);
 
     const existing = await Company.findOne({ user: userId });
     if (existing) {
-      console.log('⚠️ Company already exists for user:', userId);
       const statusMessage = existing.status === 'pending' 
         ? 'Your company application is already pending review.'
         : existing.status === 'approved'
@@ -121,28 +112,7 @@ export const requestCompanyRole = async (req: Request, res: Response) => {
       }
     });
 
-    console.log('📦 Creating company with ALL registration data:', {
-      name: companyData.name,
-      businessType: companyData.businessType,
-      contactPerson: companyData.contactPerson,
-      phone: companyData.phone,
-      address: companyData.address,
-      email: companyData.email,
-      website: companyData.website,
-      prefecture: companyData.prefecture,
-      city: companyData.city,
-      yearsInBusiness: companyData.yearsInBusiness,
-      numberOfProperties: companyData.numberOfProperties,
-      licenseNumber: companyData.licenseNumber,
-      motivation: companyData.motivation,
-      additionalInfo: companyData.additionalInfo,
-      user: companyData.user,
-      status: companyData.status
-    });
-
     const company = await Company.create(companyData);
-    
-    console.log('✅ Company created successfully:', company._id);
 
     // 🔔 Emit real-time notification to all connected admins
     if (io) {
@@ -202,9 +172,6 @@ export const approveCompany = async (req: Request, res: Response) => {
 
     await User.findByIdAndUpdate(company.user, { role: 'company' });
 
-    // Notify user (optional email/notification system)
-    console.log(`[USER NOTIFY] Company approved for user ${company.user}`);
-
     res.json({ success: true, message: 'Company approved', data: company });
   } catch {
     res.status(500).json({ message: 'Approval failed' });
@@ -236,18 +203,15 @@ export const listCompanies = async (_req: Request, res: Response) => {
 // Get public company list (all companies with company role - no auth required)
 export const getPublicCompanies = async (_req: Request, res: Response) => {
   try {
-    console.log('📡 Fetching public companies (all companies)...');
     
     // First, check total count in database
     try {
       const totalCount = await Company.countDocuments({});
-      console.log(`📊 Total companies in database: ${totalCount}`);
       
       // Also check with different queries to debug
       const countWithStatus = await Company.countDocuments({ status: { $exists: true } });
       const countPending = await Company.countDocuments({ status: 'pending' });
       const countApproved = await Company.countDocuments({ status: 'approved' });
-      console.log(`📊 Companies by status - All: ${countWithStatus}, Pending: ${countPending}, Approved: ${countApproved}`);
     } catch (countError: any) {
       console.error('❌ Error counting companies:', countError);
     }
@@ -255,16 +219,11 @@ export const getPublicCompanies = async (_req: Request, res: Response) => {
     // Find all companies directly - simplified approach
     let companies: any[] = [];
     try {
-      // Try the simplest possible query first
-      console.log('🔍 Attempting to find all companies...');
       companies = await Company.find({}).lean().exec();
-      console.log(`✅ Query 1 (find with lean): Found ${companies?.length || 0} companies`);
       
       // If no companies, try without lean
       if (companies.length === 0) {
-        console.log('🔄 Trying query without lean()...');
         const companiesWithoutLean = await Company.find({}).exec();
-        console.log(`✅ Query 2 (find without lean): Found ${companiesWithoutLean?.length || 0} companies`);
         
         if (companiesWithoutLean.length > 0) {
           // Convert to plain objects manually
@@ -281,15 +240,12 @@ export const getPublicCompanies = async (_req: Request, res: Response) => {
               return null;
             }
           }).filter((c: any) => c !== null);
-          console.log(`✅ Converted ${companies.length} companies to plain objects`);
         }
       }
       
       // If still no companies, try with populate (like admin endpoint)
       if (companies.length === 0) {
-        console.log('🔄 Trying query with populate (like admin endpoint)...');
         const companiesWithPopulate = await Company.find({}).populate('user', 'email name').exec();
-        console.log(`✅ Query 3 (find with populate): Found ${companiesWithPopulate?.length || 0} companies`);
         
         if (companiesWithPopulate.length > 0) {
           companies = companiesWithPopulate.map((c: any) => {
@@ -309,7 +265,6 @@ export const getPublicCompanies = async (_req: Request, res: Response) => {
               return null;
             }
           }).filter((c: any) => c !== null);
-          console.log(`✅ Converted ${companies.length} companies from populated query`);
         }
       }
       
@@ -322,17 +277,8 @@ export const getPublicCompanies = async (_req: Request, res: Response) => {
         });
       }
       
-      console.log(`✅ Final result: ${companies?.length || 0} total companies found`);
-      
       // Log first few companies for debugging
       if (companies.length > 0) {
-        console.log('📋 Sample companies:', companies.slice(0, 3).map((c: any) => ({
-          _id: c._id,
-          name: c.name,
-          status: c.status,
-          hasUser: !!c.user,
-          userType: typeof c.user
-        })));
       } else {
         console.warn('⚠️ No companies found - checking if collection exists...');
         // Try to get collection stats
@@ -340,8 +286,6 @@ export const getPublicCompanies = async (_req: Request, res: Response) => {
           const db = Company.db;
           const collections = await db.listCollections();
           const companyCollectionExists = collections.some((col: any) => col.name === 'companies' || col.name === 'company');
-          console.log(`📊 Company collection exists: ${companyCollectionExists}`);
-          console.log(`📊 Available collections: ${collections.map((c: any) => c.name).join(', ')}`);
         } catch (dbError: any) {
           console.error('❌ Error checking collections:', dbError.message);
         }
@@ -355,7 +299,6 @@ export const getPublicCompanies = async (_req: Request, res: Response) => {
     }
     
     if (!companies || companies.length === 0) {
-      console.log('⚠️ No companies found in database after all attempts');
       return res.json({ success: true, data: [] });
     }
     
@@ -380,7 +323,6 @@ export const getPublicCompanies = async (_req: Request, res: Response) => {
           const companyUsers = await User.find({ 
             _id: { $in: userIds } 
           }).select('_id email name').lean().exec();
-          console.log(`✅ Found ${companyUsers?.length || 0} users for companies`);
           
           // Create a Map for efficient user lookup
           if (companyUsers && companyUsers.length > 0) {
@@ -466,8 +408,6 @@ export const getPublicCompanies = async (_req: Request, res: Response) => {
             createdAt: company.createdAt,
             updatedAt: company.updatedAt
           };
-          
-          console.log(`✅ Processed company ${index + 1}/${companies.length}: ${processedCompany.name}`);
           return processedCompany;
         } catch (mapError: any) {
           console.error(`❌ Error processing company at index ${index} (${company._id}):`, mapError);
@@ -475,9 +415,7 @@ export const getPublicCompanies = async (_req: Request, res: Response) => {
           return null;
         }
       })
-      .filter((company: any) => company !== null); // Remove null entries
-    
-    console.log(`✅ Returning ${validCompanies.length} valid companies out of ${companies.length} total`);
+      .filter((company: any) => company !== null);
     
     if (validCompanies.length === 0 && companies.length > 0) {
       console.warn('⚠️ All companies were filtered out! This might indicate a data issue.');
@@ -511,7 +449,7 @@ export const getMyCompany = async (req: Request, res: Response) => {
 
     const [company, userDoc] = await Promise.all([
       Company.findOne({ user: userId }),
-      User.findById(userId).select('name email phone avatar'),
+      User.findById(userId).select('name email phone avatar bio specializations languages portfolio'),
     ]);
 
     if (!company && !userDoc) {
@@ -527,6 +465,7 @@ export const getMyCompany = async (req: Request, res: Response) => {
           logo: company.logo || userDoc?.avatar || '',
           email: company.email || userDoc?.email || '',
           phone: company.phone || userDoc?.phone || '',
+          portfolio: userDoc?.portfolio || {},
         }
       : {
           user: userId,
@@ -535,7 +474,8 @@ export const getMyCompany = async (req: Request, res: Response) => {
           phone: userDoc?.phone || '',
           address: '',
           logo: userDoc?.avatar || '',
-          supportedLanguages: [],
+          supportedLanguages: userDoc?.languages || [],
+          portfolio: userDoc?.portfolio || {},
         };
 
     res.json({ 
@@ -564,7 +504,7 @@ export const updateCompany = async (req: Request, res: Response) => {
       });
     }
 
-    const { name, phone, address, logo, supportedLanguages } = req.body;
+    const { name, phone, address, logo, supportedLanguages, portfolio } = req.body;
     const update: any = {};
     
     if (name) update.name = name.trim();
@@ -581,11 +521,34 @@ export const updateCompany = async (req: Request, res: Response) => {
       }
     }
 
-    // Also sync name, phone, and logo (avatar) onto the User record so apartments populated with company show the logo
+    // Also sync name, phone, logo (avatar), languages, and portfolio onto the User record
     const userUpdate: any = {};
     if (name) userUpdate.name = name.trim();
     if (phone) userUpdate.phone = phone.trim();
     if (logo !== undefined) userUpdate.avatar = logo;
+    if (update.supportedLanguages) userUpdate.languages = update.supportedLanguages;
+    if (portfolio && typeof portfolio === 'object') {
+      userUpdate.portfolio = {
+        headline: String(portfolio.headline || '').trim(),
+        bio: String(portfolio.bio || '').trim(),
+        location: String(portfolio.location || '').trim(),
+        yearsExperience: Number(portfolio.yearsExperience) || 5,
+        propertiesSold: Number(portfolio.propertiesSold) || 100,
+        successRate: Number(portfolio.successRate) || 98,
+        specializations: Array.isArray(portfolio.specializations)
+          ? portfolio.specializations.map((s: any) => String(s).trim()).filter(Boolean)
+          : [],
+        website: String(portfolio.website || '').trim(),
+        instagram: String(portfolio.instagram || '').trim(),
+        linkedin: String(portfolio.linkedin || '').trim(),
+        youtube: String(portfolio.youtube || '').trim(),
+        whatsapp: String(portfolio.whatsapp || '').trim(),
+      };
+      if (userUpdate.portfolio.bio) userUpdate.bio = userUpdate.portfolio.bio;
+      if (userUpdate.portfolio.specializations.length > 0) {
+        userUpdate.specializations = userUpdate.portfolio.specializations;
+      }
+    }
     if (Object.keys(userUpdate).length > 0) {
       await User.findByIdAndUpdate(userId, { $set: userUpdate });
     }

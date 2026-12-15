@@ -57,11 +57,6 @@ router.options('/upload-images', (req, res) => {
 
 // Upload images route with multer middleware and error handling
 router.post('/upload-images', requireRole(['furniture_vendor', 'admin']), (req, res, next) => {
-  console.log('📸 Upload request received');
-  console.log('📸 Content-Type:', req.headers['content-type']);
-  console.log('📸 Content-Length:', req.headers['content-length']);
-  console.log('📸 User:', req.user);
-  console.log('📸 Origin:', req.headers.origin);
   
   upload.array('images', 10)(req, res, (err) => {
     if (err) {

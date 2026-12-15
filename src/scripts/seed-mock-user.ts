@@ -38,11 +38,9 @@ const mockUsers = [
 
 const seedMockUsers = async () => {
   try {
-    console.log('🚀 Starting mock user registration...\n');
 
     // Connect to MongoDB
     const mongoURI = config.MONGO_URI || 'mongodb://127.0.0.1:27017';
-    console.log(`🔧 Connecting to MongoDB: ${mongoURI}`);
     
     await mongoose.connect(mongoURI, {
       dbName: config.DB_NAME || 'sea-home-net-db',
@@ -53,15 +51,12 @@ const seedMockUsers = async () => {
       throw new Error('Database connection not established');
     }
 
-    console.log(`✅ Connected to database: ${db.databaseName}\n`);
-
     // Process each mock user
     for (const userData of mockUsers) {
       try {
         // Check if user already exists
         const existing = await User.findOne({ email: userData.email });
         if (existing) {
-          console.log(`⚠️  User ${userData.email} already exists. Skipping...`);
           continue;
         }
 
@@ -89,48 +84,18 @@ const seedMockUsers = async () => {
         const dbName = mongoose.connection.db?.databaseName || 'sea-home-net-db';
         const dbHost = mongoose.connection.host || 'localhost';
         const dbPort = mongoose.connection.port || 27017;
-
-        console.log('\n' + '='.repeat(70));
-        console.log('✅ MOCK USER REGISTERED AND SAVED TO MONGODB');
-        console.log('='.repeat(70));
-        console.log(`📧 Email: ${user.email}`);
-        console.log(`👤 Name: ${user.name}`);
-        console.log(`🔑 Role: ${user.role}`);
-        console.log(`🆔 User ID: ${user._id}`);
-        console.log(`📊 Database: ${dbName}`);
-        console.log(`🖥️  MongoDB: ${dbHost}:${dbPort}`);
-        console.log(`📁 Collection: users`);
-        console.log('='.repeat(70));
-
-        console.log('\n' + '🔐'.repeat(35));
-        console.log(`   VERIFICATION CODE STORED AS HASH`);
-        console.log('🔐'.repeat(35));
-        console.log(`   📧 Email: ${user.email}`);
-        console.log(`   ⏰ Expires: ${otpExpiry}`);
-        console.log(`   📍 Location in MongoDB Compass:`);
-        console.log(`      → Database: ${dbName}`);
-        console.log(`      → Collection: users`);
-        console.log(`      → Document: Find by email "${user.email}"`);
-        console.log(`      → Field: "otp" (contains: ${otp})`);
-        console.log(`   🆔 User ID: ${user._id}`);
-        console.log(`   🔑 Password: ${userData.password} (for testing)`);
-        console.log('🔐'.repeat(35) + '\n');
       } catch (error: any) {
         console.error(`❌ Error creating user ${userData.email}:`, error.message);
         if (error.code === 11000) {
-          console.log(`   ⚠️  Duplicate email detected. User may already exist.`);
         }
       }
     }
 
     // Count total users
     const totalUsers = await User.countDocuments();
-    console.log(`\n📊 Total users in database: ${totalUsers}`);
-    console.log('✅ Mock user registration completed!\n');
 
     // Close connection
     await mongoose.connection.close();
-    console.log('✅ Database connection closed');
     process.exit(0);
   } catch (error: any) {
     console.error('❌ Error:', error.message);

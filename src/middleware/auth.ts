@@ -159,7 +159,6 @@ export const isAdminOrAgent = (req: AuthRequest, res: Response, next: NextFuncti
 export const requireRole = (roles: string[]) => {
   return (req: Request, res: Response, next: NextFunction): void => {
     if (!req.user) {
-      console.log('❌ requireRole: No user found in request');
       res.status(401).json({
         success: false,
         message: 'Authentication required'
@@ -170,18 +169,7 @@ export const requireRole = (roles: string[]) => {
     // Check both role and type fields (for backward compatibility)
     const userRole = (req.user as any).role || (req.user as any).type;
     
-    console.log('🔍 requireRole check:', {
-      userRole,
-      requiredRoles: roles,
-      userObject: req.user,
-      hasRole: userRole && roles.includes(userRole)
-    });
-    
     if (!userRole || !roles.includes(userRole)) {
-      console.log('❌ requireRole: Insufficient permissions', {
-        userRole,
-        requiredRoles: roles
-      });
       res.status(403).json({
         success: false,
         message: 'Insufficient permissions',
@@ -193,8 +181,6 @@ export const requireRole = (roles: string[]) => {
       });
       return;
     }
-
-    console.log('✅ requireRole: Access granted');
     next();
   };
 };

@@ -281,18 +281,6 @@ export const register = async (req: Request, res: Response) => {
     const dbHost = mongoose.connection.host || 'localhost';
     const dbPort = mongoose.connection.port || 27017;
 
-    console.log('\n' + '='.repeat(70));
-    console.log(isReRegistration ? '✅ UNVERIFIED USER REFRESHED IN MONGODB' : '✅ USER REGISTERED AND SAVED TO MONGODB');
-    console.log('='.repeat(70));
-    console.log(`📧 Email: ${user.email}`);
-    console.log(`👤 Name: ${user.name}`);
-    console.log(`🆔 User ID: ${user._id}`);
-    console.log(`🔑 Role: ${user.role}`);
-    console.log(`📊 Database: ${dbName}`);
-    console.log(`🖥️  MongoDB: ${dbHost}:${dbPort}`);
-    console.log(`📁 Collection: users`);
-    console.log('='.repeat(70));
-
     const savedUser = await User.findById(user._id);
     if (!savedUser) {
       console.error('❌ CRITICAL: User was not saved to MongoDB!');
@@ -368,7 +356,6 @@ export const register = async (req: Request, res: Response) => {
 
 export const login = async (req: Request, res: Response) => {
   try {
-    console.log('🚀 LOGIN FUNCTION CALLED');
 
     const { email, password } = req.body;
     const normalizedEmail = normalizeEmail(email);

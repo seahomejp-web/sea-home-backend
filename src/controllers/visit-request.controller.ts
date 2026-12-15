@@ -15,15 +15,6 @@ export const createVisitRequest: RequestHandler = async (req, res) => {
     const { apartmentId, apartmentTitle, apartmentLocation, preferredDate, preferredTime, additionalNotes } = req.body;
     const userId = req.user.id;
 
-    console.log('🔍 Creating visit request:', {
-      apartmentId,
-      apartmentTitle,
-      apartmentLocation,
-      preferredDate,
-      preferredTime,
-      userId
-    });
-
     // Validate required fields
     if (!apartmentId || !apartmentTitle || !apartmentLocation || !preferredDate || !preferredTime) {
       return res.status(400).json({ 
@@ -43,13 +34,6 @@ export const createVisitRequest: RequestHandler = async (req, res) => {
     if (!apartment || apartment.deletedAt) {
       return res.status(404).json({ message: 'Apartment not found' });
     }
-
-    console.log('✅ Apartment found:', {
-      id: apartment._id,
-      title: apartment.title,
-      location: apartment.location,
-      propertyAddress: apartment.propertyAddress
-    });
 
     // Create visit request
     const visitRequest = await VisitRequest.create({
@@ -152,7 +136,6 @@ export const getCompanyVisitRequests: RequestHandler = async (req, res) => {
  */
 export const getAllVisitRequests: RequestHandler = async (req, res) => {
   try {
-    console.log('🔍 getAllVisitRequests called, user:', req.user ? { id: req.user.id, role: req.user.role } : 'no user');
     
     if (!req.user || req.user.role !== 'admin') {
       console.warn('⚠️ Unauthorized access attempt to getAllVisitRequests');
@@ -163,8 +146,6 @@ export const getAllVisitRequests: RequestHandler = async (req, res) => {
     const visitRequests = await VisitRequest.find({ deletedAt: null })
       .sort({ createdAt: -1 })
       .lean();
-
-    console.log(`✅ Found ${visitRequests.length} visit requests`);
     
     res.json({ success: true, data: visitRequests });
   } catch (err: any) {

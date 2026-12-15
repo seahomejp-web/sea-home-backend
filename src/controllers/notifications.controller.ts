@@ -25,13 +25,6 @@ export const getNotifications = async (req: AuthedRequest, res: Response) => {
     const userObj = req.user;
     const userId = userObj?.id || userObj?.userId || userObj?._id;
     
-    console.log('🔍 getNotifications called:', {
-      userId,
-      userObject: userObj,
-      hasUser: !!userObj,
-      userObjectKeys: userObj ? Object.keys(userObj) : []
-    });
-    
     if (!userId) {
       console.warn('⚠️ No user ID found in request');
       return res.status(401).json({ 
@@ -42,8 +35,6 @@ export const getNotifications = async (req: AuthedRequest, res: Response) => {
 
     // Convert userId to string if it's an ObjectId
     const userIdString = userId.toString ? userId.toString() : String(userId);
-    
-    console.log(`🔍 Looking up notifications for user ID: ${userIdString}`);
 
     const { page = 1, limit = 10, type, status, priority } = req.query;
     const { skip } = getPagination(Number(page), Number(limit));
@@ -61,8 +52,6 @@ export const getNotifications = async (req: AuthedRequest, res: Response) => {
       .exec();
 
     const total = await Notification.countDocuments(filter);
-
-    console.log(`✅ Found ${notifications.length} notifications for user ${userIdString}`);
 
     res.json({
       success: true,

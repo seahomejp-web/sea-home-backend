@@ -177,12 +177,6 @@ app.use('/api/withdrawals', withdrawalRoutes);
 // 404 handler - log all unmatched routes for debugging
 app.use('*', (req, res) => {
   if (req.path.startsWith('/api/')) {
-    console.log('❌ 404 - Route not found:', {
-      method: req.method,
-      path: req.path,
-      originalUrl: req.originalUrl,
-      url: req.url,
-    });
   }
   res.status(404).json({ 
     success: false, 

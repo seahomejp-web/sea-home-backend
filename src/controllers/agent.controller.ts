@@ -289,14 +289,9 @@ export const updateAgentPreferences = async (req: Request, res: Response) => {
 // Upload agent avatar
 export const uploadAgentAvatar = async (req: Request, res: Response) => {
   try {
-    console.log('📸 Upload agent avatar endpoint called');
-    console.log('📸 Request file:', req.file ? 'File present' : 'No file');
-    console.log('📸 Request body:', req.body);
     
     const user = (req as any).user;
     const agentId = user?.userId || user?.id || (user as any)?._id;
-    
-    console.log('📸 Agent ID:', agentId);
     
     if (!agentId) {
       console.error('❌ No agent ID found in request');
@@ -336,12 +331,6 @@ export const uploadAgentAvatar = async (req: Request, res: Response) => {
       });
     }
 
-    console.log('📸 Uploading file to Azure:', {
-      filename: req.file.originalname,
-      size: req.file.size,
-      mimetype: req.file.mimetype
-    });
-
     // Upload to local storage with unique path for each agent
     const avatarUrl = await uploadToLocal(
       req.file.buffer,
@@ -350,13 +339,9 @@ export const uploadAgentAvatar = async (req: Request, res: Response) => {
       `agents/${agentId}/avatars` // Unique folder for each agent
     );
 
-    console.log('✅ File uploaded:', avatarUrl);
-
     // Update agent's avatar
     agent.avatar = avatarUrl;
     await agent.save();
-
-    console.log('✅ Agent avatar updated in database');
 
     res.json({
       success: true,
@@ -474,46 +459,34 @@ export const getAgentClients = async (req: Request, res: Response) => {
         ? new mongoose.Types.ObjectId(agentId) 
         : agentId;
     } catch (error: any) {
-      console.log('⚠️ Could not convert agentId to ObjectId, will use string format only:', error.message);
       agentObjectId = null; // Will skip ObjectId queries
     }
-    console.log('🔍 Fetching clients for agent:', {
-      agentId,
-      agentIdString,
-      agentObjectId: agentObjectId?.toString(),
-      userObject: { userId: user?.userId, id: user?.id, _id: user?._id }
-    });
 
     // DIAGNOSTIC: Check if ANY users have createdByAgent field at all
     try {
       const totalUsersWithCreatedByAgent = await User.countDocuments({ 
         createdByAgent: { $exists: true, $ne: null }
       });
-      console.log(`🔍 DIAGNOSTIC: Total users with createdByAgent field: ${totalUsersWithCreatedByAgent}`);
       
       // Also check total users with role 'user'
       const totalUsers = await User.countDocuments({ 
         role: 'user',
         deletedAt: null
       });
-      console.log(`🔍 DIAGNOSTIC: Total users with role 'user': ${totalUsers}`);
       
       // Check if there are ANY users with this specific agentId in createdByAgent
       const usersWithThisAgent = await User.countDocuments({
         createdByAgent: agentIdString,
         deletedAt: null
       });
-      console.log(`🔍 DIAGNOSTIC: Users with createdByAgent = ${agentIdString}: ${usersWithThisAgent}`);
       
       if (agentObjectId) {
         const usersWithThisAgentObjectId = await User.countDocuments({
           createdByAgent: agentObjectId,
           deletedAt: null
         });
-        console.log(`🔍 DIAGNOSTIC: Users with createdByAgent = ObjectId(${agentObjectId.toString()}): ${usersWithThisAgentObjectId}`);
       }
     } catch (diagError: any) {
-      console.log('⚠️ Diagnostic query failed:', diagError.message);
     }
 
     // Get all users created by this agent only
@@ -526,27 +499,13 @@ export const getAgentClients = async (req: Request, res: Response) => {
       const debugQuery = await User.find({ 
         createdByAgent: { $exists: true, $ne: null }
       }).select('createdByAgent name email role').limit(10).lean();
-      console.log('🔍 Debug - Sample createdByAgent values:', debugQuery.map(u => ({
-        createdByAgent: u.createdByAgent,
-        createdByAgentType: typeof u.createdByAgent,
-        createdByAgentStr: u.createdByAgent?.toString(),
-        name: u.name,
-        email: u.email,
-        role: u.role,
-        matchesAgentId: u.createdByAgent?.toString() === agentIdString
-      })));
-      console.log(`🔍 Total users with createdByAgent: ${debugQuery.length}`);
-      console.log(`🔍 Looking for agentId: ${agentIdString} (original: ${agentId})`);
     } catch (debugError: any) {
-      console.log('⚠️ Debug query failed:', debugError.message);
     }
     
     try {
       // Strategy 0: Query all users with createdByAgent and filter in memory (MOST RELIABLE)
       // This is the most reliable method as it handles any format mismatch
       try {
-        console.log('🔍 Strategy 0: Querying all users with createdByAgent field and filtering in memory...');
-        console.log(`🔍 Searching for agentId: ${agentIdString} (original: ${agentId}, ObjectId: ${agentObjectId?.toString()})`);
         
         // First, query ALL users with createdByAgent (without role filter) to see what we have
         const allUsersWithAgent = await User.find({ 
@@ -554,11 +513,8 @@ export const getAgentClients = async (req: Request, res: Response) => {
           deletedAt: null
         }).select('-password').sort({ createdAt: -1 }).lean();
         
-        console.log(`🔍 Strategy 0: Found ${allUsersWithAgent.length} total users with createdByAgent field`);
-        
         // Filter to only users with role 'user'
         const usersWithRole = allUsersWithAgent.filter((u: any) => u.role === 'user');
-        console.log(`🔍 Strategy 0: ${usersWithRole.length} users have role 'user'`);
         
         // Filter in memory to match agentId in any format
         const matchedClients = usersWithRole.filter((user: any) => {
@@ -578,48 +534,21 @@ export const getAgentClients = async (req: Request, res: Response) => {
           const matches = match1 || match2 || match3 || match4;
           
           if (matches) {
-            console.log(`✅ Found matching client: ${user.name} (${user.email})`);
-            console.log(`   - createdByAgent: ${createdByAgentStr} (type: ${typeof createdByAgent})`);
-            console.log(`   - agentId: ${agentIdStr}`);
-            console.log(`   - Match methods: ${match1 ? 'str==str ' : ''}${match2 ? 'str==orig ' : ''}${match3 ? 'str==objId ' : ''}${match4 ? 'equals()' : ''}`);
           }
           
           return matches;
         });
         
         if (matchedClients.length > 0) {
-          console.log(`✅ Strategy 0 (in-memory filter): Found ${matchedClients.length} clients`);
           clients = matchedClients;
         } else {
-          console.log(`⚠️ Strategy 0 (in-memory filter): Found 0 matching clients`);
           // Log detailed information about what we found
           if (usersWithRole.length > 0) {
-            console.log('🔍 All users with createdByAgent and role "user":', 
-              usersWithRole.slice(0, 10).map((u: any) => ({
-                createdByAgent: u.createdByAgent,
-                createdByAgentType: typeof u.createdByAgent,
-                createdByAgentStr: u.createdByAgent?.toString(),
-                name: u.name,
-                email: u.email,
-                matches: u.createdByAgent?.toString() === agentIdString,
-                agentIdLookingFor: agentIdString
-              }))
-            );
           } else if (allUsersWithAgent.length > 0) {
-            console.log('⚠️ Found users with createdByAgent but none have role "user":', 
-              allUsersWithAgent.slice(0, 5).map((u: any) => ({
-                createdByAgent: u.createdByAgent?.toString(),
-                name: u.name,
-                role: u.role
-              }))
-            );
           } else {
-            console.log('⚠️ No users found with createdByAgent field at all!');
           }
         }
       } catch (memoryError: any) {
-        console.log('⚠️ Strategy 0 (in-memory filter) query failed:', memoryError.message);
-        console.log('⚠️ Error stack:', memoryError.stack);
       }
       
       // Strategy 1: Try with string format first (Cosmos DB compatible)
@@ -630,10 +559,7 @@ export const getAgentClients = async (req: Request, res: Response) => {
             role: 'user',
             deletedAt: null
           }).select('-password').sort({ createdAt: -1 });
-          
-          console.log(`✅ Strategy 1 (string): Found ${clients.length} clients for agent ${agentIdString}`);
         } catch (error: any) {
-          console.log('⚠️ Strategy 1 (string) query failed:', error.message);
         }
       }
       
@@ -647,13 +573,10 @@ export const getAgentClients = async (req: Request, res: Response) => {
           }).select('-password').sort({ createdAt: -1 });
           
           if (objectIdClients.length > 0) {
-            console.log(`✅ Strategy 2 (ObjectId): Found ${objectIdClients.length} clients`);
             clients = objectIdClients;
           } else {
-            console.log(`⚠️ Strategy 2 (ObjectId): Found 0 clients`);
           }
         } catch (objectIdError: any) {
-          console.log('⚠️ Strategy 2 (ObjectId) query failed:', objectIdError.message);
         }
       }
       
@@ -670,13 +593,10 @@ export const getAgentClients = async (req: Request, res: Response) => {
           }).select('-password').sort({ createdAt: -1 });
           
           if (orClients.length > 0) {
-            console.log(`✅ Strategy 3 ($or): Found ${orClients.length} clients`);
             clients = orClients;
           } else {
-            console.log(`⚠️ Strategy 3 ($or): Found 0 clients`);
           }
         } catch (orError: any) {
-          console.log('⚠️ Strategy 3 ($or) query failed:', orError.message);
         }
       }
       
@@ -695,25 +615,19 @@ export const getAgentClients = async (req: Request, res: Response) => {
           const filteredClients = noRoleClients.filter((c: any) => c.role === 'user');
           
           if (filteredClients.length > 0) {
-            console.log(`✅ Strategy 4 (no role filter): Found ${filteredClients.length} clients after filtering`);
             clients = filteredClients;
           } else {
-            console.log(`⚠️ Strategy 4 (no role filter): Found ${noRoleClients.length} total, ${filteredClients.length} with role 'user'`);
           }
         } catch (noRoleError: any) {
-          console.log('⚠️ Strategy 4 (no role filter) query failed:', noRoleError.message);
         }
       }
 
       // Strategy 5: LAST RESORT - Query ALL users and filter in memory (bypasses any index issues)
       if (clients.length === 0) {
         try {
-          console.log('🔍 Strategy 5 (LAST RESORT): Querying ALL users and filtering in memory...');
           const allUsers = await User.find({ 
             deletedAt: null
           }).select('-password').sort({ createdAt: -1 }).lean();
-          
-          console.log(`🔍 Strategy 5: Found ${allUsers.length} total users (not deleted)`);
           
           // Filter in memory: role 'user' AND createdByAgent matches agentId
           const matchedClients = allUsers.filter((user: any) => {
@@ -740,35 +654,18 @@ export const getAgentClients = async (req: Request, res: Response) => {
             const matches = match1 || match2 || match3 || match4 || match5;
             
             if (matches) {
-              console.log(`✅ Strategy 5: Found matching client: ${user.name} (${user.email})`);
-              console.log(`   - createdByAgent: ${createdByAgentStr}`);
-              console.log(`   - agentId: ${agentIdStr}`);
-              console.log(`   - Match: ${match1 ? 'exact1 ' : ''}${match2 ? 'exact2 ' : ''}${match3 ? 'exact3 ' : ''}${match4 ? 'exact4 ' : ''}${match5 ? 'partial' : ''}`);
             }
             
             return matches;
           });
           
           if (matchedClients.length > 0) {
-            console.log(`✅ Strategy 5 (LAST RESORT): Found ${matchedClients.length} clients`);
             clients = matchedClients;
           } else {
-            console.log(`⚠️ Strategy 5 (LAST RESORT): Found 0 matching clients`);
             // Log sample users to see what we have
             const sampleUsers = allUsers.filter((u: any) => u.role === 'user').slice(0, 5);
-            console.log('🔍 Strategy 5: Sample users with role "user":', 
-              sampleUsers.map((u: any) => ({
-                _id: u._id,
-                name: u.name,
-                email: u.email,
-                createdByAgent: u.createdByAgent?.toString(),
-                createdByAgentType: typeof u.createdByAgent,
-                hasCreatedByAgent: !!u.createdByAgent
-              }))
-            );
           }
         } catch (lastResortError: any) {
-          console.log('⚠️ Strategy 5 (LAST RESORT) query failed:', lastResortError.message);
         }
       }
       
@@ -779,8 +676,6 @@ export const getAgentClients = async (req: Request, res: Response) => {
       // Fallback to empty array
       clients = [];
     }
-
-    console.log(`✅ Final result: Found ${clients.length} clients for agent ${agentIdString}`);
 
     // Format clients data
     const formattedClients = clients.map(client => {
@@ -831,15 +726,8 @@ export const getClientsByAgentId = async (req: Request, res: Response) => {
         ? new mongoose.Types.ObjectId(agentId) 
         : agentId;
     } catch (error: any) {
-      console.log('⚠️ Could not convert agentId to ObjectId, will use string format only:', error.message);
       agentObjectId = null;
     }
-
-    console.log('🔍 Admin fetching clients for agent:', {
-      agentId,
-      agentIdString,
-      agentObjectId: agentObjectId?.toString()
-    });
 
     // Get all users created by this agent
     let clients: any[] = [];
@@ -880,7 +768,6 @@ export const getClientsByAgentId = async (req: Request, res: Response) => {
             deletedAt: null
           }).select('-password').sort({ createdAt: -1 });
         } catch (error: any) {
-          console.log('⚠️ Fallback query failed:', error.message);
         }
       }
       
@@ -892,15 +779,12 @@ export const getClientsByAgentId = async (req: Request, res: Response) => {
             deletedAt: null
           }).select('-password').sort({ createdAt: -1 });
         } catch (error: any) {
-          console.log('⚠️ ObjectId query failed:', error.message);
         }
       }
     } catch (error: any) {
       console.error('❌ Error fetching clients:', error);
       clients = [];
     }
-
-    console.log(`✅ Admin found ${clients.length} clients for agent ${agentIdString}`);
 
     // Format clients data
     const formattedClients = clients.map(client => {
@@ -976,14 +860,6 @@ export const createClientAccount = async (req: Request, res: Response) => {
       agentObjectId = agentId;
     }
 
-    console.log('👤 Creating client account for agent:', {
-      agentId,
-      agentIdString,
-      agentObjectId: agentObjectId?.toString(),
-      userObject: { userId: user?.userId, id: user?.id, _id: user?._id },
-      clientEmail: email
-    });
-
     // Create new user account for client
     // Store createdByAgent as string for Cosmos DB compatibility, but also support ObjectId
     const clientUser = new User({
@@ -1021,19 +897,6 @@ export const createClientAccount = async (req: Request, res: Response) => {
       .lean();
 
     const savedClient = savedClientRaw as any;
-
-    console.log('✅ Client saved with createdByAgent:', {
-      clientId: savedClient?._id,
-      createdByAgent: savedClient?.createdByAgent,
-      createdByAgentType: typeof savedClient?.createdByAgent,
-      createdByAgentString: savedClient?.createdByAgent?.toString?.(),
-      name: savedClient?.name,
-      email: savedClient?.email,
-      role: savedClient?.role,
-      agentIdUsed: agentIdString,
-      agentIdOriginal: agentId,
-      matchesAgentId: savedClient?.createdByAgent?.toString?.() === agentIdString
-    });
     
     // Also verify we can query it back immediately
     try {
@@ -1042,7 +905,6 @@ export const createClientAccount = async (req: Request, res: Response) => {
         role: 'user',
         _id: clientUserId
       }).select('_id name email createdByAgent').lean();
-      console.log(`🔍 Verification query found ${verifyQuery.length} client(s) immediately after save`);
       if (verifyQuery.length === 0) {
         console.warn('⚠️ WARNING: Client was saved but cannot be queried back immediately!');
         console.warn('⚠️ This suggests a format mismatch or indexing delay');
@@ -1098,8 +960,6 @@ export const removeClient = async (req: Request, res: Response) => {
       });
     }
     const { clientId } = req.params;
-
-    console.log('🔍 Remove client request:', { agentId, clientId });
 
     // Validate clientId format
     if (!clientId || !mongoose.Types.ObjectId.isValid(clientId)) {
@@ -1157,8 +1017,6 @@ export const removeClient = async (req: Request, res: Response) => {
       { _id: clientObjectId },
       { $unset: { createdByAgent: "" } }
     );
-
-    console.log(`✅ Client ${clientId} removed from agent ${agentId} dashboard`);
 
     res.json({
       success: true,
@@ -1250,8 +1108,6 @@ export const updateClientStatus = async (req: Request, res: Response) => {
       { _id: clientObjectId },
       { $set: { clientStatus: status } }
     );
-
-    console.log(`✅ Client ${clientId} status updated to ${status} by agent ${agentId}`);
 
     res.json({
       success: true,

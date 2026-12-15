@@ -19,13 +19,6 @@ export const getUserProfile = async (req: Request, res: Response) => {
     const userObj = (req as any).user;
     const userId = userObj?.id || userObj?.userId || userObj?._id;
     
-    console.log('🔍 getUserProfile called:', {
-      userId,
-      userObject: userObj,
-      hasUser: !!userObj,
-      userObjectKeys: userObj ? Object.keys(userObj) : []
-    });
-    
     if (!userId) {
       console.warn('⚠️ No user ID found in request');
       return res.status(401).json({ 
@@ -36,8 +29,6 @@ export const getUserProfile = async (req: Request, res: Response) => {
 
     // Convert userId to string if it's an ObjectId
     const userIdString = userId.toString ? userId.toString() : String(userId);
-    
-    console.log(`🔍 Looking up user with ID: ${userIdString}`);
     
     const user = await User.findById(userIdString)
       .select('-password -otp -otpExpiry -resetToken -resetTokenExpiry')
@@ -51,8 +42,6 @@ export const getUserProfile = async (req: Request, res: Response) => {
         message: 'User not found' 
       });
     }
-
-    console.log(`✅ User profile found for ID: ${userIdString}`);
     res.json({ 
       success: true, 
       data: user 
@@ -208,24 +197,42 @@ export const softDeleteUser = async (req: Request, res: Response) => {
 
 export const getAgents = async (_req: Request, res: Response) => {
   try {
-    console.log('🔍 getAgents called');
     
     const agents = await User.find({ 
       role: { $in: ['agent', 'company'] }, 
       deletedAt: null 
     })
-      .select('_id name email phone role avatar')
+      .select('_id name email phone role avatar bio specializations languages rating stats portfolio')
       .lean()
       .exec();
     
-    // Ensure we return an array even if query fails
+    // Merge Company logo/address fallback for company users
     const safeAgents = Array.isArray(agents) ? agents : [];
-    
-    console.log(`✅ Found ${safeAgents.length} agents`);
-    
+    const userIds = safeAgents.map((a: any) => a._id);
+    const companies = userIds.length > 0
+      ? await Company.find({ user: { $in: userIds } }).select('user logo address name').lean()
+      : [];
+    const companyByUser = new Map<string, any>();
+    companies.forEach((c: any) => {
+      if (c?.user) companyByUser.set(String(c.user), c);
+    });
+
+    const enrichedAgents = safeAgents.map((a: any) => {
+      const comp = companyByUser.get(String(a._id));
+      const resolvedLogo = (a.avatar && String(a.avatar).startsWith('http'))
+        ? a.avatar
+        : (comp?.logo || a.avatar || '');
+      return {
+        ...a,
+        avatar: resolvedLogo,
+        logo: resolvedLogo,
+        address: comp?.address || a.portfolio?.location || '',
+      };
+    });
+
     res.json({ 
       success: true, 
-      data: safeAgents 
+      data: enrichedAgents 
     });
   } catch (error: any) {
     console.error('❌ Get agents error:', error);

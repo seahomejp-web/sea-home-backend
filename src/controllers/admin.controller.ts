@@ -15,9 +15,6 @@ export const approveCompanyRole = async (req: Request, res: Response) => {
     user.role = 'company';
     await user.save();
 
-    // Simulate success notification
-    console.log(`✅ Admin approved company role for ${user.email}`);
-
     res.json({ message: 'User role updated to company' });
   } catch {
     res.status(500).json({ message: 'Failed to approve company role' });
@@ -62,9 +59,6 @@ export const updateUserRole = async (req: Request, res: Response) => {
     }
     
     await user.save();
-
-    console.log(`✅ Admin updated user ${user.email} role from ${oldRole} to ${role}`);
-    console.log(`   User verification status: ${user.isVerified ? 'Verified' : 'Not verified'}`);
 
     res.json({ 
       success: true, 
@@ -112,8 +106,6 @@ export const permanentlyDeleteUser = async (req: Request, res: Response) => {
 
     // Permanently delete the user
     await User.findByIdAndDelete(userId);
-
-    console.log(`🗑️ Admin permanently deleted user: ${userEmail} (${userRole})`);
 
     res.json({ 
       success: true, 

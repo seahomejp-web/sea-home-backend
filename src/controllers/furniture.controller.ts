@@ -155,12 +155,6 @@ export const createFurniture = async (req: AuthedRequest, res: Response) => {
     // Check both role and type fields (for backward compatibility)
     const userRole = (req.user as any)?.role || (req.user as any)?.type;
 
-    console.log('🪑 createFurniture - User info:', {
-      userId,
-      userRole,
-      user: req.user
-    });
-
     if (!userId) {
       return res.status(401).json({
         success: false,
@@ -474,16 +468,8 @@ export const getFurnitureCategories = async (req: Request, res: Response) => {
 // Upload furniture images (multer middleware is applied at route level)
 export const uploadFurnitureImages = async (req: AuthedRequest, res: Response) => {
   try {
-    console.log('📸 uploadFurnitureImages called');
-    console.log('📸 req.files:', req.files);
-    console.log('📸 req.files type:', typeof req.files);
-    console.log('📸 req.files is array:', Array.isArray(req.files));
-    console.log('📸 req.body:', req.body);
-    console.log('📸 req.headers:', req.headers);
-    console.log('📸 User:', req.user);
     
     if (!req.files) {
-      console.log('❌ No files in req.files');
       return res.status(400).json({
         success: false,
         message: 'No files uploaded. Please ensure you are uploading image files.'
@@ -494,25 +480,18 @@ export const uploadFurnitureImages = async (req: AuthedRequest, res: Response) =
     let files: Express.Multer.File[] = [];
     
     if (Array.isArray(req.files)) {
-      console.log('📸 Files is array, length:', req.files.length);
       files = req.files;
     } else if (req.files && typeof req.files === 'object') {
-      // If it's an object with fieldnames, extract all files
-      console.log('📸 Files is object, extracting...');
       const filesObj = req.files as { [fieldname: string]: Express.Multer.File[] };
       files = Object.values(filesObj).flat();
-      console.log('📸 Extracted files count:', files.length);
     }
 
     if (files.length === 0) {
-      console.log('❌ No files after processing');
       return res.status(400).json({
         success: false,
         message: 'No files uploaded'
       });
     }
-
-    console.log('📸 Processing', files.length, 'files');
     
     // Upload files to Azure Blob Storage
     const uploadedFiles = await Promise.all(
@@ -522,8 +501,6 @@ export const uploadFurnitureImages = async (req: AuthedRequest, res: Response) =
           if (!file.buffer) {
             throw new Error('File buffer is missing. Ensure multer is configured with memoryStorage.');
           }
-          
-          console.log('📸 Uploading file:', file.originalname);
           const uploadedUrl = await uploadToLocal(
             file.buffer,
             file.originalname,
@@ -539,7 +516,6 @@ export const uploadFurnitureImages = async (req: AuthedRequest, res: Response) =
             path: uploadedUrl,
             url: uploadedUrl
           };
-          console.log('✅ File uploaded:', uploadedUrl);
           return fileData;
         } catch (uploadError: any) {
           console.error('❌ Error uploading file:', uploadError);
@@ -547,8 +523,6 @@ export const uploadFurnitureImages = async (req: AuthedRequest, res: Response) =
         }
       })
     );
-
-    console.log('✅ Upload successful, returning', uploadedFiles.length, 'files');
     res.json({
       success: true,
       message: 'Images uploaded successfully',

@@ -19,10 +19,6 @@ export const getAllBlogPosts = async (req: Request, res: Response) => {
         message: 'Database connection unavailable'
       });
     }
-
-    console.log('📥 Received request to get all blog posts');
-    console.log('📥 Query params:', req.query);
-    console.log('📥 User from request:', (req as any).user ? 'Authenticated' : 'Not authenticated');
     
     const { status, language, limit, sort, featured } = req.query;
     const user = (req as any).user; // Get user from auth middleware if present
@@ -33,13 +29,10 @@ export const getAllBlogPosts = async (req: Request, res: Response) => {
     // For public access or non-admin users, only show published posts
     if (!user || user.role !== 'admin') {
       query.status = 'published';
-      console.log('🔒 Non-admin user - filtering for published posts only');
     } else if (status) {
       // Admin can filter by status if provided
       query.status = status;
-      console.log('👤 Admin user - filtering by status:', status);
     } else {
-      console.log('👤 Admin user - showing all posts regardless of status');
     }
     
     if (language) {
@@ -69,12 +62,6 @@ export const getAllBlogPosts = async (req: Request, res: Response) => {
     }
     const limitNum = limit ? parseInt(limit as string) : undefined;
     
-    console.log('🔍 Blog posts query:', JSON.stringify(query, null, 2));
-    console.log('🔍 Original sort param:', sort);
-    console.log('🔍 Normalized sort param:', sortParam);
-    console.log('🔍 Sort option:', JSON.stringify(sortOption, null, 2));
-    console.log('🔍 Limit:', limitNum);
-    
     // Check if BlogPost model is available
     if (!BlogPost) {
       console.error('❌ BlogPost model is not available');
@@ -84,10 +71,6 @@ export const getAllBlogPosts = async (req: Request, res: Response) => {
         message: 'BlogPost model not available'
       });
     }
-    
-    console.log('🔍 Executing MongoDB query...');
-    console.log('🔍 Query:', JSON.stringify(query, null, 2));
-    console.log('🔍 Sort option:', JSON.stringify(sortOption, null, 2));
     
     let posts: any[] = [];
     
@@ -101,7 +84,6 @@ export const getAllBlogPosts = async (req: Request, res: Response) => {
       }
       
       posts = await queryBuilder.lean();
-      console.log('✅ MongoDB query executed successfully with sort');
     } catch (sortError: any) {
       console.error('❌ Error with sort, trying without sort:', sortError.message);
       
@@ -115,7 +97,6 @@ export const getAllBlogPosts = async (req: Request, res: Response) => {
         }
         
         posts = await queryBuilder.lean();
-        console.log('✅ MongoDB query executed successfully without sort');
         
         // Sort in memory by createdAt (newest first)
         posts.sort((a: any, b: any) => {
@@ -128,16 +109,12 @@ export const getAllBlogPosts = async (req: Request, res: Response) => {
         if (limitNum && limitNum > 0) {
           posts = posts.slice(0, limitNum);
         }
-        
-        console.log('✅ Posts sorted in memory');
       } catch (fallbackError: any) {
         console.error('❌ Error with fallback query:', fallbackError.message);
         // Return empty array instead of throwing
         posts = [];
       }
     }
-    
-    console.log(`📊 Found ${posts.length} blog posts`);
     
     // Ensure published posts have publishDate set (for backward compatibility)
     const postsWithDates = posts.map((post: any) => {
@@ -146,8 +123,6 @@ export const getAllBlogPosts = async (req: Request, res: Response) => {
       }
       return post;
     });
-    
-    console.log(`✅ Returning ${postsWithDates.length} blog posts`);
     res.json({
       success: true,
       data: postsWithDates
@@ -278,8 +253,6 @@ export const createBlogPost = async (req: Request, res: Response) => {
     
     await blogPost.save();
     
-    console.log('✅ Blog post created successfully:', blogPost._id);
-    
     res.status(201).json({
       success: true,
       data: blogPost
@@ -338,8 +311,6 @@ export const updateBlogPost = async (req: Request, res: Response) => {
       });
     }
     
-    console.log('✅ Blog post updated successfully:', post._id);
-    
     res.json({
       success: true,
       data: post
@@ -367,8 +338,6 @@ export const deleteBlogPost = async (req: Request, res: Response) => {
         message: 'Blog post not found' 
       });
     }
-    
-    console.log('✅ Blog post deleted successfully:', id);
     
     res.json({
       success: true,
@@ -440,8 +409,6 @@ export const uploadBlogPostImage = async (req: AuthedRequest, res: Response) => 
       });
     }
 
-    console.log('📷 Uploading blog post image:', req.file.originalname);
-
     // Upload image to local storage
     const imageUrl = await uploadToLocal(
       req.file.buffer,
@@ -449,8 +416,6 @@ export const uploadBlogPostImage = async (req: AuthedRequest, res: Response) => 
       req.file.mimetype,
       'blog-posts'
     );
-
-    console.log('✅ Blog post image uploaded successfully:', imageUrl);
 
     res.json({
       success: true,

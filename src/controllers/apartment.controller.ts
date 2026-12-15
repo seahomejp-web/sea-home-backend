@@ -231,40 +231,21 @@ type NearbyStation = {
 };
 export const getPublicApartments = async (req: Request, res: Response) => {
   try {
-    console.log('🔍 getPublicApartments called');
-    console.log('📊 Database connection state:', {
-      readyState: mongoose.connection.readyState,
-      databaseName: mongoose.connection.db?.databaseName || 'unknown',
-      host: mongoose.connection.host,
-      port: mongoose.connection.port
-    });
     
     // First, verify database connection and count all apartments
     try {
       const totalCount = await Apartment.countDocuments({});
-      console.log(`📊 Total apartments in database: ${totalCount}`);
       
       // Try different count queries to see what works
       try {
         const withoutDeleted = await Apartment.countDocuments({ deletedAt: null });
-        console.log(`📊 Apartments with deletedAt: null: ${withoutDeleted}`);
       } catch (e) {
-        console.log(`📊 Could not count with deletedAt filter (Cosmos DB might not support this)`);
       }
       
       // Get a sample apartment to see its structure
       const sampleApt = await Apartment.findOne({}).lean();
       if (sampleApt) {
-        console.log(`📊 Sample apartment structure:`, {
-          _id: sampleApt._id,
-          title: sampleApt.title,
-          status: sampleApt.status,
-          deletedAt: sampleApt.deletedAt,
-          hasStatus: 'status' in sampleApt,
-          hasDeletedAt: 'deletedAt' in sampleApt
-        });
       } else {
-        console.log(`⚠️ No apartments found in database at all!`);
       }
     } catch (countError: any) {
       console.error('❌ Could not count apartments:', countError.message);
@@ -284,8 +265,6 @@ export const getPublicApartments = async (req: Request, res: Response) => {
       apartments = await Apartment.find({})
         .lean()
         .exec();
-      
-      console.log(`📊 Found ${apartments.length} total apartments before filtering`);
       
       // Sort by createdAt in code (newest first)
       apartments.sort((a: any, b: any) => {
@@ -321,22 +300,11 @@ export const getPublicApartments = async (req: Request, res: Response) => {
           filteredOutCount++;
           // Log first few filtered apartments for debugging
           if (filteredOutCount <= 5) {
-            console.log(`⚠️ Apartment filtered out:`, {
-              _id: apt._id?.toString() || 'no-id',
-              title: apt.title || 'no-title',
-              status: apt.status || 'no-status',
-              deletedAt: apt.deletedAt || 'no-deletedAt',
-              notDeleted,
-              validStatus,
-              matchesCompany
-            });
           }
         }
         
         return passes;
       });
-      
-      console.log(`✅ Found ${apartments.length} apartments after filtering (${filteredOutCount} filtered out from ${beforeFilterCount} total)`);
     } catch (error: any) {
       console.error('❌ Error fetching apartments:', error);
       console.error('❌ Error stack:', error.stack);
@@ -568,8 +536,6 @@ export const getPublicApartments = async (req: Request, res: Response) => {
         };
       }
     });
-    
-    console.log(`✅ Returning ${safeApartments.length} apartments`);
     res.json({ success: true, data: safeApartments });
   } catch (error: any) {
     console.error('❌ Error fetching public apartments:', error);
@@ -579,7 +545,6 @@ export const getPublicApartments = async (req: Request, res: Response) => {
     
     // Try to return empty array instead of 500 error to prevent frontend crashes
     try {
-      console.log('⚠️ Returning empty array due to error');
       return res.json({ success: true, data: [] });
     } catch (responseError: any) {
       console.error('❌ Error sending response:', responseError);
@@ -615,32 +580,14 @@ const normalizeStations = (stations: any[]) => {
 };
 
 export const createApartment = async (req: ApartmentRequest, res: Response) => {
-  console.log('🏠 Creating apartment with data:', req.body);
-  console.log('📝 Additional Details received:', {
-    exists: !!req.body.additionalDetails,
-    value: req.body.additionalDetails,
-    type: typeof req.body.additionalDetails,
-    length: req.body.additionalDetails?.length
-  });
   try {
     const user = req.user;
     if (!user) {
-      console.log('❌ createApartment: No user found in request');
       return res.status(401).json({ message: 'Unauthorized' });
     }
 
     // Get user ID from JWT
     const userId = (user as any).id || (user as any)._id || (user as any).userId;
-    
-    // Debug logging for role check
-    console.log('🔍 createApartment - User role check:', {
-      userObject: user,
-      userRole: user.role,
-      roleType: typeof user.role,
-      isAdmin: user.role === 'admin',
-      isCompany: user.role === 'company',
-      userId: userId
-    });
 
     // Verify role from database (in case JWT has stale role)
     let actualRole: string = user.role as string;
@@ -649,15 +596,9 @@ export const createApartment = async (req: ApartmentRequest, res: Response) => {
         const dbUser = await User.findById(userId).select('role');
         if (dbUser) {
           actualRole = dbUser.role as string;
-          console.log('🔍 createApartment - Database role check:', {
-            jwtRole: user.role,
-            dbRole: actualRole,
-            match: user.role === actualRole
-          });
           
           // If roles don't match, use database role (more authoritative)
           if (user.role !== actualRole) {
-            console.log('⚠️ createApartment - JWT role mismatch with database, using database role');
           }
         }
       } catch (dbError) {
@@ -669,13 +610,6 @@ export const createApartment = async (req: ApartmentRequest, res: Response) => {
     // Check role - handle both string and case variations
     const userRole = String(actualRole || '').toLowerCase().trim();
     if (userRole !== 'admin' && userRole !== 'company' && userRole !== 'user') {
-      console.log('❌ createApartment: Access denied - Invalid role:', {
-        jwtRole: user.role,
-        dbRole: actualRole,
-        normalizedRole: userRole,
-        allowedRoles: ['admin', 'company', 'user'],
-        userId: userId
-      });
       return res.status(403).json({ 
         message: 'Access denied. This account cannot create properties.',
         debug: process.env.NODE_ENV === 'development' ? {
@@ -686,8 +620,6 @@ export const createApartment = async (req: ApartmentRequest, res: Response) => {
         } : undefined
       });
     }
-
-    console.log('✅ createApartment: Role check passed - User has permission to create apartment');
 
     const files = req.files || [];
     const isDraft = req.body.status === 'draft';
@@ -817,25 +749,8 @@ export const createApartment = async (req: ApartmentRequest, res: Response) => {
     } else if (!apartmentData.status) {
       apartmentData.status = req.body.status || 'active';
     }
-    
-    console.log('🏠 Final apartment data:', apartmentData);
-    console.log('📝 Additional Details in apartmentData:', {
-      exists: !!apartmentData.additionalDetails,
-      value: apartmentData.additionalDetails
-    });
-    console.log('📊 Apartment status:', apartmentData.status);
 
     const apartment = await Apartment.create(apartmentData);
-    
-    console.log('✅ Apartment created with ID:', apartment._id);
-    console.log('✅ Apartment status after creation:', apartment.status);
-    console.log('✅ Apartment deletedAt after creation:', apartment.deletedAt);
-    
-    console.log('✅ Apartment created:', {
-      id: apartment._id,
-      title: apartment.title,
-      additionalDetails: apartment.additionalDetails
-    });
 
     getSocketIO().emit('notification', {
       type: 'apartment_created',
@@ -1136,9 +1051,6 @@ export const updateApartment = async (req: ApartmentRequest, res: Response) => {
         : undefined;
     }
 
-    console.log('📝 Updating apartment:', id);
-    console.log('📝 Updated data:', updatedData);
-
     // Preserve required fields that might not be in updatedData
     // Location is required but might not be in the update request
     if (!updatedData.location || updatedData.location.trim() === '') {
@@ -1168,13 +1080,9 @@ export const updateApartment = async (req: ApartmentRequest, res: Response) => {
       }
     }
 
-    console.log('📝 Final updated data before save:', updatedData);
-
     // Update fields
     Object.assign(apartment, updatedData);
     await apartment.save();
-
-    console.log('✅ Apartment updated successfully');
 
     res.json({
       success: true,
@@ -1339,8 +1247,6 @@ export const getMyLentApartments = async (req: Request, res: Response) => {
 // Get all apartments for admin (no status filter, includes all apartments)
 export const getAllApartmentsForAdmin = async (req: Request, res: Response) => {
   try {
-    console.log('🔍 getAllApartmentsForAdmin called');
-    console.log('📊 Database name:', mongoose.connection.db?.databaseName || 'unknown');
     
     // Get all apartments regardless of status (but exclude soft-deleted)
     // Try multiple query strategies for Cosmos DB compatibility
@@ -1351,10 +1257,8 @@ export const getAllApartmentsForAdmin = async (req: Request, res: Response) => {
     try {
       // First, try to get count to verify connection
       const totalCount = await Apartment.countDocuments({});
-      console.log(`📊 Total apartments in database: ${totalCount}`);
       
       if (totalCount === 0) {
-        console.log('⚠️ Database query returned 0 apartments - database might be empty or wrong database');
         return res.json({ success: true, data: [] });
       }
       
@@ -1364,19 +1268,8 @@ export const getAllApartmentsForAdmin = async (req: Request, res: Response) => {
         .sort({ createdAt: -1 })
         .exec();
       
-      console.log(`📊 Found ${apartments.length} total apartments before filtering`);
-      
       // Log first few apartments raw structure
       if (apartments.length > 0) {
-        console.log(`📊 First apartment raw structure:`, {
-          _id: apartments[0]._id,
-          title: apartments[0].title,
-          status: apartments[0].status,
-          deletedAt: apartments[0].deletedAt,
-          hasDeletedAt: 'deletedAt' in apartments[0],
-          deletedAtType: typeof apartments[0].deletedAt,
-          createdAt: apartments[0].createdAt
-        });
       }
       
       // Filter out deleted apartments in code
@@ -1385,36 +1278,15 @@ export const getAllApartmentsForAdmin = async (req: Request, res: Response) => {
         // Check if deletedAt exists and is not null
         const isDeleted = apt.deletedAt !== undefined && apt.deletedAt !== null;
         if (isDeleted) {
-          console.log(`⚠️ Filtering out deleted apartment:`, {
-            _id: apt._id?.toString(),
-            title: apt.title,
-            deletedAt: apt.deletedAt
-          });
         }
         return !isDeleted;
       });
       
-      console.log(`✅ After filtering: Found ${apartments.length} apartments (${beforeDeleteFilter - apartments.length} deleted)`);
-      
       // Log sample apartments to verify they have status
       if (apartments.length > 0) {
-        console.log(`📊 Sample apartment statuses:`, apartments.slice(0, 3).map((apt: any) => ({
-          _id: apt._id?.toString() || 'no-id',
-          title: apt.title || 'no-title',
-          status: apt.status || 'NO STATUS',
-          deletedAt: apt.deletedAt || null
-        })));
       } else if (beforeDeleteFilter > 0) {
-        console.log(`⚠️ All ${beforeDeleteFilter} apartments were filtered out as deleted!`);
         // Get the unfiltered apartments to see why they were filtered
         const allApartments = await Apartment.find({}).lean().limit(3).exec();
-        console.log(`📊 Sample unfiltered apartments (to see why filtered):`, allApartments.map((apt: any) => ({
-          _id: apt._id?.toString(),
-          title: apt.title,
-          deletedAt: apt.deletedAt,
-          deletedAtType: typeof apt.deletedAt,
-          hasDeletedAt: 'deletedAt' in apt
-        })));
       }
     } catch (queryError: any) {
       console.error('❌ Error fetching apartments:', queryError);
@@ -1423,7 +1295,6 @@ export const getAllApartmentsForAdmin = async (req: Request, res: Response) => {
       
       // Try fallback without lean()
       try {
-        console.log('🔄 Trying fallback query without lean()...');
         // NOTE: Don't use .sort() here as Cosmos DB requires indexes for sorting
         const apartmentsWithoutLean = await Apartment.find({})
           .exec();
@@ -1440,8 +1311,6 @@ export const getAllApartmentsForAdmin = async (req: Request, res: Response) => {
               return apt;
             }
           });
-        
-        console.log(`✅ Fallback: Found ${apartments.length} apartments (without lean, filtered in code)`);
       } catch (finalError: any) {
         console.error('❌ All query strategies failed:', finalError);
         console.error('❌ Final error stack:', finalError.stack);
@@ -1449,8 +1318,6 @@ export const getAllApartmentsForAdmin = async (req: Request, res: Response) => {
         return res.json({ success: true, data: [] });
       }
     }
-    
-    console.log(`📊 Total apartments found: ${apartments.length}`);
     
     // Manually populate company data if needed
     if (apartments.length > 0) {
@@ -1648,23 +1515,12 @@ export const getAllApartmentsForAdmin = async (req: Request, res: Response) => {
         };
       }
     });
-    
-    console.log(`✅ Returning ${safeApartments.length} apartments for admin`);
     if (safeApartments.length > 0) {
-      console.log(`📊 Sample apartment (first):`, {
-        _id: safeApartments[0]._id,
-        title: safeApartments[0].title,
-        status: safeApartments[0].status,
-        company: safeApartments[0].company
-      });
     } else {
-      console.log('⚠️ No apartments found - checking database...');
       // Try a simple count query to verify database connection
       try {
         const totalCount = await Apartment.countDocuments({});
-        console.log(`📊 Total apartments in database (any status): ${totalCount}`);
         const activeCount = await Apartment.countDocuments({ deletedAt: null });
-        console.log(`📊 Active apartments (not deleted): ${activeCount}`);
       } catch (countError: any) {
         console.error('❌ Error counting apartments:', countError.message);
       }
@@ -1676,14 +1532,6 @@ export const getAllApartmentsForAdmin = async (req: Request, res: Response) => {
     console.error('❌ Error name:', error.name);
     console.error('❌ Error message:', error.message);
     console.error('❌ Error stack:', error.stack);
-    
-    // Log database connection info
-    console.log('📊 Database connection state:', {
-      readyState: mongoose.connection.readyState,
-      databaseName: mongoose.connection.db?.databaseName,
-      host: mongoose.connection.host,
-      port: mongoose.connection.port
-    });
     
     try {
       return res.json({ success: true, data: [] });
@@ -1700,11 +1548,8 @@ export const getAllApartmentsForAdmin = async (req: Request, res: Response) => {
 // Simple count endpoint (no sorting to avoid Cosmos DB index issues)
 export const getApartmentCount = async (req: Request, res: Response) => {
   try {
-    console.log('🔍 getApartmentCount called');
-    console.log('📊 Database name:', mongoose.connection.db?.databaseName || 'unknown');
     
     const totalCount = await Apartment.countDocuments({});
-    console.log(`📊 Total apartments in database: ${totalCount}`);
     
     // Get all apartments without sorting (to avoid index issues)
     const allApartments = await Apartment.find({}).lean().exec();
@@ -1864,8 +1709,6 @@ export const getCompanyProperties = async (req: Request, res: Response) => {
       return res.status(401).json({ success: false, message: 'User ID not found' });
     }
 
-    console.log('🏢 Fetching company properties for user:', userId);
-
     // Find all apartments where company matches the user ID
     // NOTE: Don't use .sort() here as Cosmos DB requires indexes for sorting
     // We'll sort in code after fetching
@@ -1883,8 +1726,6 @@ export const getCompanyProperties = async (req: Request, res: Response) => {
       const dateB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
       return dateB - dateA; // Descending order (newest first)
     });
-    
-    console.log(`✅ Found ${apartments.length} properties for company`);
     
     return res.json({ success: true, data: apartments });
   } catch (err: any) {

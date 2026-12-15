@@ -18,14 +18,6 @@ const getPagination = (page: number = 1, limit: number = 10) => {
 // Send Communication
 export const sendCommunication = async (req: AuthedRequest, res: Response) => {
   try {
-    console.log('📧 sendCommunication called with:', {
-      recipientId: req.body.recipientId,
-      recipientType: req.body.recipientType,
-      subject: req.body.subject,
-      messageLength: req.body.message?.length,
-      category: req.body.category,
-      senderId: req.user?.id
-    });
 
     const {
       recipientId,
@@ -195,16 +187,6 @@ export const sendCommunication = async (req: AuthedRequest, res: Response) => {
       }
     }
 
-    console.log('📧 Creating communication with data:', {
-      senderId: communicationData.senderId,
-      recipientId: communicationData.recipientId,
-      subject: communicationData.subject,
-      messageLength: communicationData.message.length,
-      category: communicationData.category,
-      senderEmail: communicationData.senderEmail,
-      recipientEmail: communicationData.recipientEmail
-    });
-
     let communication;
     try {
       // Validate all required fields before creating
@@ -219,7 +201,6 @@ export const sendCommunication = async (req: AuthedRequest, res: Response) => {
       }
 
       communication = await Communication.create(communicationData);
-      console.log('✅ Communication created successfully:', communication._id);
     } catch (createError: any) {
       console.error('❌ Error creating communication:', createError);
       if (createError.errors) {
@@ -268,8 +249,6 @@ export const sendCommunication = async (req: AuthedRequest, res: Response) => {
         message: message,
         timestamp: new Date().toISOString()
       });
-      
-      console.log('✅ Socket notification sent to room:', recipientRoom);
     } catch (socketError: any) {
       console.warn('⚠️ Socket.IO not available, skipping notification:', socketError.message);
       // Don't fail the request if Socket.IO fails
@@ -551,7 +530,6 @@ export const getAdminCommunicationStats = async (req: AuthedRequest, res: Respon
 // Upload communication attachments
 export const uploadCommunicationAttachments = async (req: AuthedRequest, res: Response) => {
   try {
-    console.log('📎 uploadCommunicationAttachments called');
     
     if (!req.files || (Array.isArray(req.files) && req.files.length === 0)) {
       return res.status(400).json({
@@ -576,8 +554,6 @@ export const uploadCommunicationAttachments = async (req: AuthedRequest, res: Re
       });
     }
 
-    console.log('📎 Processing', files.length, 'attachment files');
-
     // Upload files to Azure Blob Storage
     const uploadedFiles = await Promise.all(
       files.map(async (file: Express.Multer.File) => {
@@ -585,8 +561,6 @@ export const uploadCommunicationAttachments = async (req: AuthedRequest, res: Re
           if (!file.buffer) {
             throw new Error('File buffer is missing');
           }
-
-          console.log('📎 Uploading attachment:', file.originalname);
           const uploadedUrl = await uploadToLocal(
             file.buffer,
             file.originalname,
@@ -606,8 +580,6 @@ export const uploadCommunicationAttachments = async (req: AuthedRequest, res: Re
         }
       })
     );
-
-    console.log('✅ Upload successful, returning', uploadedFiles.length, 'files');
 
     res.json({
       success: true,
@@ -635,8 +607,6 @@ export const downloadAttachment = async (req: AuthedRequest, res: Response) => {
         message: 'File URL is required'
       });
     }
-
-    console.log('📥 Downloading attachment via proxy:', url);
 
     // Fetch the file from Azure Blob Storage
     const response = await fetch(url, {

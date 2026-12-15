@@ -43,7 +43,6 @@ export const createPropertyRequest = async (req: Request, res: Response) => {
         })
       );
       await Promise.all(notificationPromises);
-      console.log(`✅ Created ${adminUsers.length} notifications for admins`);
     } catch (notifError) {
       console.error('⚠️ Error creating notifications:', notifError);
       // Don't fail the request if notification creation fails
@@ -62,7 +61,6 @@ export const createPropertyRequest = async (req: Request, res: Response) => {
         message: `New property request from ${propertyRequest.customerName || 'User'}${propertyRequest.location?.city ? ` in ${propertyRequest.location.city}` : ''}`,
         timestamp: new Date().toISOString()
       });
-      console.log('✅ Emitted Socket.IO notification for property request');
     } catch (socketError) {
       console.error('⚠️ Error emitting Socket.IO notification:', socketError);
       // Don't fail the request if Socket.IO fails
@@ -245,12 +243,6 @@ export const getPropertyRequestsByUser = async (req: AuthedRequest, res: Respons
       ]
     };
 
-    console.log('🔍 Filtering property requests for user:', {
-      userId: userId.toString(),
-      userEmail: user.email,
-      filter
-    });
-
     const propertyRequests = await PropertyRequest.find(filter)
       .populate('assignedAgent', 'name email')
       .populate('assignedCompany', 'name email')
@@ -259,8 +251,6 @@ export const getPropertyRequestsByUser = async (req: AuthedRequest, res: Respons
       .limit(Number(limit));
 
     const total = await PropertyRequest.countDocuments(filter);
-
-    console.log(`✅ Found ${propertyRequests.length} property requests for user ${userId.toString()}`);
 
     res.json({
       success: true,

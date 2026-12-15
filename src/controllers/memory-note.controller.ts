@@ -95,12 +95,6 @@ export const getMemoryNotes = async (req: AuthedRequest, res: Response) => {
       }
     }
     
-    console.log('📝 Memory notes fetched:', {
-      count: notes?.length || 0,
-      agentId: agentIdString,
-      database: 'MongoDB'
-    });
-    
     res.json({
       success: true,
       data: notes || []
@@ -160,15 +154,6 @@ export const createMemoryNote = async (req: AuthedRequest, res: Response) => {
     });
     
     await memoryNote.save();
-    
-    console.log('✅ Memory note created successfully:', {
-      id: memoryNote._id,
-      agentId: memoryNote.agentId,
-      title: memoryNote.title,
-      date: memoryNote.date,
-      time: memoryNote.time,
-      database: 'MongoDB'
-    });
     
     res.status(201).json({
       success: true,
@@ -242,8 +227,6 @@ export const updateMemoryNote = async (req: AuthedRequest, res: Response) => {
     
     await note.save();
     
-    console.log('✅ Memory note updated successfully:', note._id);
-    
     res.json({
       success: true,
       data: note
@@ -305,8 +288,6 @@ export const deleteMemoryNote = async (req: AuthedRequest, res: Response) => {
         message: 'Memory note not found' 
       });
     }
-    
-    console.log('✅ Memory note deleted successfully:', id);
     
     res.json({
       success: true,

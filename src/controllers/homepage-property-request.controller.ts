@@ -14,7 +14,6 @@ interface AuthedRequest extends Request {
 // Create a new homepage property request
 export const createHomepagePropertyRequest = async (req: AuthedRequest, res: Response) => {
   try {
-    console.log('📥 Received request body:', req.body);
     
     const {
       customerId,
@@ -102,7 +101,6 @@ export const createHomepagePropertyRequest = async (req: AuthedRequest, res: Res
     // Include customerUserId if provided (for agent-submitted requests)
     if (customerUserId && customerUserId.trim() !== '') {
       requestData.customerUserId = customerUserId.trim();
-      console.log('🤵 Agent-submitted request detected. customerUserId:', requestData.customerUserId);
       
       // Try to get agent info from authenticated user first
       let agentId: string | null = null;
@@ -113,7 +111,6 @@ export const createHomepagePropertyRequest = async (req: AuthedRequest, res: Res
       if (user && user.role === 'agent') {
         agentId = user.userId || user.id || user._id?.toString();
         agentEmail = user.email;
-        console.log('👤 Agent authenticated via middleware. Agent ID:', agentId);
       } else {
         // Try to extract from auth token if present
         const authHeader = req.headers.authorization;
@@ -126,11 +123,9 @@ export const createHomepagePropertyRequest = async (req: AuthedRequest, res: Res
               if (agent && agent.role === 'agent') {
                 agentId = (agent._id as mongoose.Types.ObjectId).toString();
                 agentEmail = agent.email;
-                console.log('👤 Agent authenticated via token. Agent ID:', agentId);
               }
             }
           } catch (tokenError) {
-            console.log('⚠️ Could not decode token');
           }
         }
       }
@@ -152,16 +147,12 @@ export const createHomepagePropertyRequest = async (req: AuthedRequest, res: Res
             if (agent) {
               requestData.createdBy = (agent._id as mongoose.Types.ObjectId).toString();
               requestData.createdByEmail = agent.email;
-              console.log('👤 Found agent from client. Agent ID:', agent._id);
             }
           }
         } catch (error) {
-          console.log('⚠️ Could not find agent from customerUserId');
         }
       }
     }
-    
-    console.log('📋 Creating property request with data:', requestData);
     
     const propertyRequest = await HomepagePropertyRequest.create(requestData);
 
@@ -189,7 +180,6 @@ export const createHomepagePropertyRequest = async (req: AuthedRequest, res: Res
         })
       );
       await Promise.all(notificationPromises);
-      console.log(`✅ Created ${adminUsers.length} notifications for admins`);
     } catch (notifError) {
       console.error('⚠️ Error creating notifications:', notifError);
       // Don't fail the request if notification creation fails
@@ -206,7 +196,6 @@ export const createHomepagePropertyRequest = async (req: AuthedRequest, res: Res
         message: `New property request from ${propertyRequest.customerName || 'User'}${propertyRequest.city ? ` in ${propertyRequest.city}` : ''}`,
         timestamp: new Date().toISOString()
       });
-      console.log('✅ Emitted Socket.IO notification for property request');
     } catch (socketError) {
       console.error('⚠️ Error emitting Socket.IO notification:', socketError);
       // Don't fail the request if Socket.IO fails
@@ -264,18 +253,10 @@ export const getUserHomepagePropertyRequests = async (req: AuthedRequest, res: R
       ]
     };
 
-    console.log('🔍 Searching for homepage property requests with filter:', {
-      userId: userId.toString(),
-      userEmail: user.email,
-      filter
-    });
-
     const propertyRequests = await HomepagePropertyRequest.find(filter)
       .sort({ createdAt: -1 })
       .populate('assignedAgent', 'name email')
       .populate('assignedCompany', 'name');
-
-    console.log(`✅ Found ${propertyRequests.length} homepage property requests for user ${userId.toString()}`);
 
     res.json({
       success: true,

@@ -86,12 +86,6 @@ export const getAgentTasks = async (req: AuthedRequest, res: Response) => {
       }
     }
     
-    console.log('📋 Agent tasks fetched:', {
-      count: tasks?.length || 0,
-      agentId: agentIdString,
-      database: 'MongoDB'
-    });
-    
     res.json({
       success: true,
       data: tasks || []
@@ -174,15 +168,6 @@ export const createAgentTask = async (req: AuthedRequest, res: Response) => {
     });
     
     await task.save();
-    
-    console.log('✅ Agent task created successfully:', {
-      id: task._id,
-      agentId: task.agentId,
-      title: task.title,
-      type: task.type,
-      dueDate: task.dueDate,
-      database: 'MongoDB'
-    });
     
     res.status(201).json({
       success: true,
@@ -267,8 +252,6 @@ export const updateAgentTask = async (req: AuthedRequest, res: Response) => {
       });
     }
     
-    console.log('✅ Agent task updated successfully:', task._id);
-    
     res.json({
       success: true,
       data: task
@@ -330,8 +313,6 @@ export const deleteAgentTask = async (req: AuthedRequest, res: Response) => {
         message: 'Task not found' 
       });
     }
-    
-    console.log('✅ Agent task deleted successfully:', id);
     
     res.json({
       success: true,
