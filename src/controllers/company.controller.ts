@@ -465,6 +465,11 @@ export const getMyCompany = async (req: Request, res: Response) => {
           logo: company.logo || userDoc?.avatar || '',
           email: company.email || userDoc?.email || '',
           phone: company.phone || userDoc?.phone || '',
+          address: company.address || (userDoc as any)?.address || '',
+          supportedLanguages:
+            Array.isArray(company.supportedLanguages) && company.supportedLanguages.length > 0
+              ? company.supportedLanguages
+              : userDoc?.languages || [],
           portfolio: userDoc?.portfolio || {},
         }
       : {
@@ -472,7 +477,7 @@ export const getMyCompany = async (req: Request, res: Response) => {
           name: userDoc?.name || 'Company',
           email: userDoc?.email || '',
           phone: userDoc?.phone || '',
-          address: '',
+          address: (userDoc as any)?.address || '',
           logo: userDoc?.avatar || '',
           supportedLanguages: userDoc?.languages || [],
           portfolio: userDoc?.portfolio || {},
@@ -521,10 +526,11 @@ export const updateCompany = async (req: Request, res: Response) => {
       }
     }
 
-    // Also sync name, phone, logo (avatar), languages, and portfolio onto the User record
+    // Also sync name, phone, address, logo (avatar), languages, and portfolio onto the User record
     const userUpdate: any = {};
     if (name) userUpdate.name = name.trim();
     if (phone) userUpdate.phone = phone.trim();
+    if (address !== undefined) userUpdate.address = String(address).trim();
     if (logo !== undefined) userUpdate.avatar = logo;
     if (update.supportedLanguages) userUpdate.languages = update.supportedLanguages;
     if (portfolio && typeof portfolio === 'object') {
@@ -553,11 +559,24 @@ export const updateCompany = async (req: Request, res: Response) => {
       await User.findByIdAndUpdate(userId, { $set: userUpdate });
     }
 
-    const company = await Company.findOneAndUpdate(
-      { user: userId }, 
-      update, 
+    const existingUser: any = await User.findById(userId).select('name email phone avatar address languages').lean();
+    let company = await Company.findOneAndUpdate(
+      { user: userId },
+      { $set: update },
       { new: true }
     );
+
+    if (!company && existingUser) {
+      company = await Company.create({
+        user: userId,
+        name: update.name || existingUser.name || 'Company',
+        email: existingUser.email || '',
+        phone: update.phone || existingUser.phone || '',
+        address: update.address !== undefined ? update.address : (existingUser as any).address || '',
+        logo: update.logo !== undefined ? update.logo : existingUser.avatar || '',
+        supportedLanguages: update.supportedLanguages || existingUser.languages || [],
+      });
+    }
 
     res.json({ 
       success: true, 

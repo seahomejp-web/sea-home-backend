@@ -7,6 +7,7 @@ export interface IUser extends Document {
   role: 'user' | 'company' | 'admin' | 'agent' | 'furniture_vendor' | 'marketing';
   visaType?: string;
   phone?: string;
+  address?: string;
   avatar?: string;
   bio?: string;
   position?: string;
@@ -70,6 +71,7 @@ const UserSchema = new Schema<IUser>(
     },
     visaType: { type: String },
     phone: { type: String },
+    address: { type: String, default: '' },
     avatar: { type: String, default: null },
     preferredLanguage: { type: String, enum: ['en', 'ja'], default: 'en' },
     portfolio: {

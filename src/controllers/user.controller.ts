@@ -202,7 +202,7 @@ export const getAgents = async (_req: Request, res: Response) => {
       role: { $in: ['agent', 'company'] }, 
       deletedAt: null 
     })
-      .select('_id name email phone role avatar bio specializations languages rating stats portfolio')
+      .select('_id name email phone address role avatar bio specializations languages rating stats portfolio')
       .lean()
       .exec();
     
@@ -226,7 +226,7 @@ export const getAgents = async (_req: Request, res: Response) => {
         ...a,
         avatar: resolvedLogo,
         logo: resolvedLogo,
-        address: comp?.address || a.portfolio?.location || '',
+        address: comp?.address || a.address || a.portfolio?.location || '',
       };
     });
 
