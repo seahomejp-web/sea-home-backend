@@ -129,6 +129,16 @@ export interface IApartment extends Document {
   contactPhone?: string;
   agentName?: string;
   roomNumbers?: string[];
+  units?: Array<{
+    unitNumber: string;
+    layout: string;
+    rent: number;
+    area: number;
+    bedrooms: number;
+    bathrooms: number;
+    floor?: string;
+    status: 'active' | 'booking' | 'inactive' | 'sold' | 'rented';
+  }>;
   additionalDetails?: string;
   deletedAt?: Date;
 }
@@ -191,6 +201,25 @@ const ApartmentSchema = new Schema<IApartment>({
   contactPhone: { type: String },
   agentName: { type: String },
   roomNumbers: { type: [String], default: [] },
+  units: {
+    type: [
+      {
+        unitNumber: { type: String, required: true, trim: true },
+        layout: { type: String, default: '', trim: true },
+        rent: { type: Number, default: 0 },
+        area: { type: Number, default: 0 },
+        bedrooms: { type: Number, default: 1 },
+        bathrooms: { type: Number, default: 1 },
+        floor: { type: String, default: '' },
+        status: {
+          type: String,
+          enum: ['active', 'booking', 'inactive', 'sold', 'rented'],
+          default: 'active',
+        },
+      },
+    ],
+    default: [],
+  },
   additionalDetails: { type: String },
   company: { type: Schema.Types.ObjectId, ref: 'User', required: true },
   status: { type: String, enum: ['active', 'booking', 'inactive', 'draft', 'rejected', 'applied', 'sold'], default: 'active' },

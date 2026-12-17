@@ -638,6 +638,7 @@ export const createApartment = async (req: ApartmentRequest, res: Response) => {
     let rentItems = [], initialCostItems = []
     let nearbyStations: NearbyStation[] = [];
     let roomNumbers: string[] = [];
+    let units: any[] = [];
     let amenities: string[] = [];
     let visaType: string[] = [];
     try {
@@ -666,6 +667,23 @@ export const createApartment = async (req: ApartmentRequest, res: Response) => {
         );
       }
       if (req.body.roomNumbers) roomNumbers = JSON.parse(req.body.roomNumbers);
+      if (req.body.units) {
+        const parsedUnits = typeof req.body.units === 'string' ? JSON.parse(req.body.units) : req.body.units;
+        if (Array.isArray(parsedUnits)) {
+          units = parsedUnits
+            .filter((u: any) => u && String(u.unitNumber || '').trim())
+            .map((u: any) => ({
+              unitNumber: String(u.unitNumber).trim(),
+              layout: String(u.layout || '').trim(),
+              rent: Number(u.rent) || 0,
+              area: Number(u.area) || 0,
+              bedrooms: Number(u.bedrooms) || 1,
+              bathrooms: Number(u.bathrooms) || 1,
+              floor: String(u.floor || '').trim(),
+              status: ['active', 'booking', 'inactive', 'sold', 'rented'].includes(u.status) ? u.status : 'active',
+            }));
+        }
+      }
       if (req.body.amenities) amenities = JSON.parse(req.body.amenities);
       if (req.body.visaType) visaType = JSON.parse(req.body.visaType);
     } catch (err) {
@@ -704,6 +722,7 @@ export const createApartment = async (req: ApartmentRequest, res: Response) => {
       contactEmail: req.body.contactEmail,
       contactPhone: req.body.contactPhone || undefined,
       roomNumbers: roomNumbers,
+      units: units,
       additionalDetails: req.body.additionalDetails && req.body.additionalDetails.trim() ? req.body.additionalDetails.trim() : undefined,
       images: imageUrls,
       company: userRole === 'user' ? userId : (req.body.agentId || userId),
@@ -856,7 +875,7 @@ export const updateApartment = async (req: ApartmentRequest, res: Response) => {
     const updatedData: any = { ...req.body };
 
     // Parse JSON array fields when submitted via multipart/form-data
-    const jsonArrayFields = ['rentItems', 'initialCostItems', 'nearbyStations', 'amenities', 'visaType', 'roomNumbers'];
+    const jsonArrayFields = ['rentItems', 'initialCostItems', 'nearbyStations', 'amenities', 'visaType', 'roomNumbers', 'units'];
     for (const field of jsonArrayFields) {
       if (typeof updatedData[field] === 'string') {
         try {
