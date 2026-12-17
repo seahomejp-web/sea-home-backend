@@ -690,6 +690,13 @@ export const createApartment = async (req: ApartmentRequest, res: Response) => {
       return res.status(400).json({ message: 'Invalid JSON in rentItems, initialCostItems, nearbyStations, roomNumbers, amenities, or visaType' });
     }
 
+    if (Array.isArray(units) && units.length === 1) {
+      return res.status(400).json({
+        success: false,
+        message: 'Multiple Units mode requires at least 2 rooms. For a single room, please use Single Unit mode.',
+      });
+    }
+
     // Convert numeric fields
     const numericFields = ['rent', 'deposit', 'keyMoney', 'maintenanceFee', 'bedrooms', 'bathrooms', 'maxGuests', 'area', 'latitude', 'longitude'];
     const apartmentData: any = {
@@ -703,7 +710,7 @@ export const createApartment = async (req: ApartmentRequest, res: Response) => {
       listingPurpose: req.body.listingPurpose || 'rent',
       countryCode: req.body.countryCode || 'JP',
       currency: req.body.currency || 'JPY',
-      billingPeriod: req.body.billingPeriod || 'monthly',
+      billingPeriod: req.body.listingPurpose === 'sale' ? 'one_time' : (req.body.billingPeriod || 'monthly'),
       areaUnit: req.body.areaUnit || 'sqm',
       region: req.body.region || undefined,
       postalCode: req.body.postalCode || undefined,
@@ -727,6 +734,13 @@ export const createApartment = async (req: ApartmentRequest, res: Response) => {
       images: imageUrls,
       company: userRole === 'user' ? userId : (req.body.agentId || userId),
     };
+
+    if (Array.isArray(units) && units.length === 1) {
+      return res.status(400).json({
+        success: false,
+        message: 'Multiple Units mode requires at least 2 rooms. For a single room, please use Single Unit mode.',
+      });
+    }
 
     // Convert numeric fields
     for (const field of numericFields) {
@@ -873,6 +887,9 @@ export const updateApartment = async (req: ApartmentRequest, res: Response) => {
     }
 
     const updatedData: any = { ...req.body };
+    if (updatedData.listingPurpose === 'sale') {
+      updatedData.billingPeriod = 'one_time';
+    }
 
     // Parse JSON array fields when submitted via multipart/form-data
     const jsonArrayFields = ['rentItems', 'initialCostItems', 'nearbyStations', 'amenities', 'visaType', 'roomNumbers', 'units'];
@@ -888,6 +905,13 @@ export const updateApartment = async (req: ApartmentRequest, res: Response) => {
           }
         }
       }
+    }
+
+    if (Array.isArray(updatedData.units) && updatedData.units.length === 1) {
+      return res.status(400).json({
+        success: false,
+        message: 'Multiple Units mode requires at least 2 rooms. For a single room, please use Single Unit mode.',
+      });
     }
 
     // Parse retained existingImages URLs if provided
