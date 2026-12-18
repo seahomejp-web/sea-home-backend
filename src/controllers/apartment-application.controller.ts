@@ -4,6 +4,7 @@ import Apartment from '../models/apartment.model';
 import User from '../models/user.model';
 import Company from '../models/company.model';
 import Notification from '../models/notification.model';
+import { logActivity } from '../utils/activityLogger';
 
 const resolveCompanyContact = async (apartment: any) => {
   const companyUserId = apartment?.company?._id || apartment?.company;
@@ -30,7 +31,7 @@ export const createApartmentApplication = async (req: Request, res: Response) =>
       return res.status(403).json({ success: false, message: 'Only User accounts can apply for properties.' });
     }
 
-    const { apartmentId, unitNumber, country, visaCategory, statusDetails, personalInfo, employmentInfo, emergencyContactJapan, emergencyContactHomeCountry, documents } = req.body;
+    const { apartmentId, unitNumber, unit, roomNumber, country, visaCategory, statusDetails, personalInfo, employmentInfo, emergencyContactJapan, emergencyContactHomeCountry, documents } = req.body;
     if (!apartmentId) {
       return res.status(400).json({ success: false, message: 'Property ID is required.' });
     }
@@ -72,10 +73,24 @@ export const createApartmentApplication = async (req: Request, res: Response) =>
       return res.status(400).json({ success: false, message: 'This property has already been sold.' });
     }
 
-    const cleanUnit = unitNumber ? String(unitNumber).trim() : '';
-    if (cleanUnit && Array.isArray((apartment as any).units)) {
-      const matchedUnit = (apartment as any).units.find((u: any) => String(u.unitNumber).trim() === cleanUnit);
-      if (matchedUnit && (matchedUnit.status === 'sold' || matchedUnit.status === 'rented')) {
+    const rawUnit = unitNumber ?? unit ?? roomNumber ?? personalInfo?.unitNumber ?? '';
+    const apartmentUnits: any[] = Array.isArray((apartment as any).units) ? (apartment as any).units : [];
+    let cleanUnit = rawUnit ? String(rawUnit).trim() : '';
+    let matchedUnit: any = null;
+
+    if (!cleanUnit && apartmentUnits.length > 0) {
+      const firstAvail = apartmentUnits.find((u: any) => u.status !== 'sold' && u.status !== 'rented');
+      if (firstAvail?.unitNumber) {
+        cleanUnit = String(firstAvail.unitNumber).trim();
+      }
+    }
+
+    if (cleanUnit && apartmentUnits.length > 0) {
+      matchedUnit = apartmentUnits.find((u: any) => String(u.unitNumber).trim() === cleanUnit);
+      if (!matchedUnit) {
+        return res.status(400).json({ success: false, message: `Room ${cleanUnit} was not found in this property.` });
+      }
+      if (matchedUnit.status === 'sold' || matchedUnit.status === 'rented') {
         return res.status(400).json({ success: false, message: `Room ${cleanUnit} is already sold out.` });
       }
     }
@@ -98,10 +113,22 @@ export const createApartmentApplication = async (req: Request, res: Response) =>
     }
 
     const resolvedCountry = String(country || personalInfo?.country || '').trim();
+    const newId = new (ApartmentApplication.db.base.Types.ObjectId)();
+    const shortCode = newId.toString().slice(-8).toUpperCase();
     const application = await ApartmentApplication.create({
+      _id: newId,
+      applicationId: `APP-${shortCode}`,
+      trackingId: `TRK-${shortCode}`,
+      orderId: `ORD-${shortCode}`,
       user: userId,
       apartment: apartmentId,
       ...(cleanUnit ? { unitNumber: cleanUnit } : {}),
+      ...(matchedUnit ? {
+        unitRent: matchedUnit.rent ?? matchedUnit.price ?? (apartment as any).rent,
+        unitLayout: matchedUnit.layout || (apartment as any).layout,
+        unitFloor: matchedUnit.floor !== undefined ? String(matchedUnit.floor) : undefined,
+        unitSize: matchedUnit.size ?? matchedUnit.area,
+      } : {}),
       ...(resolvedCountry ? { country: resolvedCountry } : {}),
       ...(visaCategory ? { visaCategory: String(visaCategory).trim() } : {}),
       statusDetails: statusDetails || employmentInfo || {},
@@ -111,6 +138,20 @@ export const createApartmentApplication = async (req: Request, res: Response) =>
       emergencyContactHomeCountry: emergencyContactHomeCountry || {},
       documents: documents || {},
       status: 'pending'
+    });
+
+    await logActivity({
+      actorId: userId,
+      actorRole: 'user',
+      actorName: `${personalInfo?.firstName || ''} ${personalInfo?.lastName || ''}`.trim() || 'User',
+      targetUserId: userId,
+      targetCompanyId: (apartment as any)?.company?._id || (apartment as any)?.company,
+      category: 'application',
+      action: 'created',
+      title: 'Property Application Submitted',
+      description: `Submitted application (APP-${shortCode}) for ${(apartment as any)?.title || 'Property'}${cleanUnit ? ` (Room ${cleanUnit})` : ''}.`,
+      referenceId: `APP-${shortCode}`,
+      propertyTitle: (apartment as any)?.title || '',
     });
 
     const applicantDoc = await User.findById(userId).select('name email').lean().catch(() => null);
@@ -167,7 +208,7 @@ export const getMyApartmentApplications = async (req: Request, res: Response) =>
         path: 'apartment',
         populate: { path: 'company', select: 'name email phone' },
       })
-      .populate('user', 'name email phone avatar')
+      .populate('user', 'name email phone avatar profilePicture photo')
       .populate('reviewedBy', 'name email')
       .sort({ createdAt: -1 });
     return res.json({ success: true, data: apps });
@@ -256,7 +297,7 @@ export const getCompanyApartmentApplications = async (req: Request, res: Respons
           select: 'name email phone'
         }
       })
-      .populate('user', 'name email phone avatar')
+      .populate('user', 'name email phone avatar profilePicture photo')
       .populate('reviewedBy', 'name email')
       .sort({ createdAt: -1 });
     
@@ -339,6 +380,46 @@ export const updateApartmentApplicationStatus = async (req: Request, res: Respon
     );
 
     if (!app) return res.status(404).json({ success: false, message: 'Application not found' });
+
+    await logActivity({
+      actorId: reviewerId,
+      actorRole: requester.role || 'company',
+      actorName: requester.name || requester.email || 'Company',
+      targetUserId: app.user,
+      targetCompanyId: (existingApplication.apartment as any)?.company?._id || (existingApplication.apartment as any)?.company,
+      category: 'application',
+      action: 'status_changed',
+      title: `Application ${String(status || '').toUpperCase()}`,
+      description: `Application ${app.applicationId || app._id} status changed to "${status}"${reviewNotes ? ` — ${reviewNotes}` : ''}.`,
+      referenceId: app.applicationId || String(app._id),
+    });
+
+    // If approved for a specific room/unit, auto-mark that room as sold (and building as sold if all units are sold)
+    if (status === 'approved' && app.unitNumber && app.apartment) {
+      try {
+        const aptDoc: any = await Apartment.findById(app.apartment);
+        if (aptDoc && Array.isArray(aptDoc.units) && aptDoc.units.length > 0) {
+          let changed = false;
+          aptDoc.units = aptDoc.units.map((u: any) => {
+            if (String(u.unitNumber).trim() === String(app.unitNumber).trim()) {
+              changed = true;
+              return { ...(u.toObject ? u.toObject() : u), status: 'sold' };
+            }
+            return u;
+          });
+          if (changed) {
+            const allSold = aptDoc.units.every((u: any) => u.status === 'sold' || u.status === 'rented');
+            if (allSold) {
+              aptDoc.status = 'sold';
+            }
+            await aptDoc.save();
+          }
+        }
+      } catch (unitErr) {
+        console.warn('Auto-mark unit sold failed (non-fatal):', unitErr);
+      }
+    }
+
     return res.json({ success: true, data: app });
   } catch (err) {
     console.error('updateApartmentApplicationStatus error:', err);
@@ -352,21 +433,63 @@ export const updateApartmentApplicationTracking = async (req: Request, res: Resp
     if (!user) {
       return res.status(401).json({ success: false, message: 'Unauthorized' });
     }
-    
-    // Only admin can update tracking
-    if (user.role !== 'admin') {
-      return res.status(403).json({ success: false, message: 'Admin access required' });
-    }
-    
-    const { id } = req.params;
-    const { trackingStage, movingDate, contractStartDate, managementCompanyStatus, guaranteeCompanyStatus } = req.body;
-    const updaterId = user.id;
 
-    const updateData: any = {};
-    
+    // Allow admin or the owning company to update tracking
+    if (user.role !== 'admin' && user.role !== 'company') {
+      return res.status(403).json({ success: false, message: 'Company or Admin access required' });
+    }
+
+    const { id } = req.params;
+    const existingApp = await ApartmentApplication.findById(id).populate('apartment', 'company');
+    if (!existingApp) {
+      return res.status(404).json({ success: false, message: 'Application not found' });
+    }
+
+    if (user.role === 'company') {
+      const aptCompanyId = String(
+        (existingApp.apartment as any)?.company?._id ||
+        (existingApp.apartment as any)?.company ||
+        ''
+      );
+      const userId = String(user.id || user.userId || user._id || '');
+      const userCompanyId = String(user.companyId || user.company || '');
+      let ownsApartment = Boolean(aptCompanyId && (aptCompanyId === userId || aptCompanyId === userCompanyId));
+      if (!ownsApartment && userId) {
+        const companyDoc = await Company.findOne({ $or: [{ _id: aptCompanyId }, { owner: userId }, { user: userId }] }).select('_id owner user').lean().catch(() => null);
+        if (companyDoc && (String((companyDoc as any)._id) === aptCompanyId && (String((companyDoc as any).owner) === userId || String((companyDoc as any).user) === userId))) {
+          ownsApartment = true;
+        }
+      }
+      if (!ownsApartment) {
+        return res.status(403).json({ success: false, message: 'You can only update tracking for your own properties.' });
+      }
+    }
+
+    const { trackingStage, movingDate, contractStartDate, managementCompanyStatus, guaranteeCompanyStatus, reviewNotes } = req.body;
+    const updaterId = user.id || user.userId || user._id;
+
+    const VALID_STAGES = [
+      'application_taken',
+      'management_company_examination',
+      'management_company_pass',
+      'guarantee_company_examination',
+      'guarantee_company_pass',
+      'moving_date_set',
+      'contract_started',
+      'completed',
+    ];
+
+    const updateData: any = {
+      reviewedBy: updaterId,
+      reviewedAt: new Date(),
+    };
+
     if (trackingStage) {
+      if (!VALID_STAGES.includes(trackingStage)) {
+        return res.status(400).json({ success: false, message: 'Invalid tracking stage' });
+      }
       updateData.trackingStage = trackingStage;
-      
+
       // Auto-update related fields based on tracking stage
       if (trackingStage === 'management_company_examination') {
         updateData.managementCompanyStatus = 'under_examination';
@@ -382,15 +505,19 @@ export const updateApartmentApplicationTracking = async (req: Request, res: Resp
         updateData.guaranteeCompanyPassedAt = new Date();
       }
     }
-    
-    if (movingDate) {
-      updateData.movingDate = new Date(movingDate);
+
+    if (movingDate !== undefined) {
+      updateData.movingDate = movingDate ? new Date(movingDate) : null;
     }
-    
-    if (contractStartDate) {
-      updateData.contractStartDate = new Date(contractStartDate);
+
+    if (contractStartDate !== undefined) {
+      updateData.contractStartDate = contractStartDate ? new Date(contractStartDate) : null;
     }
-    
+
+    if (reviewNotes !== undefined) {
+      updateData.reviewNotes = String(reviewNotes);
+    }
+
     if (managementCompanyStatus) {
       updateData.managementCompanyStatus = managementCompanyStatus;
       if (managementCompanyStatus === 'under_examination') {
@@ -399,7 +526,7 @@ export const updateApartmentApplicationTracking = async (req: Request, res: Resp
         updateData.managementCompanyPassedAt = new Date();
       }
     }
-    
+
     if (guaranteeCompanyStatus) {
       updateData.guaranteeCompanyStatus = guaranteeCompanyStatus;
       if (guaranteeCompanyStatus === 'under_examination') {
@@ -414,11 +541,30 @@ export const updateApartmentApplicationTracking = async (req: Request, res: Resp
       { $set: updateData },
       { new: true }
     )
-      .populate('apartment', 'title location rent layout area images propertyAddress description')
+      .populate({
+        path: 'apartment',
+        select: 'title location rent layout area images propertyAddress description currency listingPurpose contactEmail contactPhone agentName propertyOwnerCompany company',
+        populate: { path: 'company', select: 'name email phone address' },
+      })
+      .populate('user', 'name email phone avatar profilePicture photo')
       .populate('reviewedBy', 'name email');
 
     if (!app) return res.status(404).json({ success: false, message: 'Application not found' });
-    
+
+    await logActivity({
+      actorId: updaterId,
+      actorRole: user.role || 'company',
+      actorName: user.name || user.email || 'Company',
+      targetUserId: (app.user as any)?._id || app.user,
+      targetCompanyId: (existingApp.apartment as any)?.company?._id || (existingApp.apartment as any)?.company,
+      category: 'application',
+      action: 'tracking_updated',
+      title: 'Application Tracking Stage Updated',
+      description: `Updated tracking for ${(app.apartment as any)?.title || 'Property'} (${app.trackingId || app._id}) to "${String(trackingStage || app.trackingStage || '').replace(/_/g, ' ')}".`,
+      referenceId: app.trackingId || String(app._id),
+      propertyTitle: (app.apartment as any)?.title || '',
+    });
+
     return res.json({ success: true, data: app, message: 'Tracking stage updated successfully' });
   } catch (err) {
     console.error('updateApartmentApplicationTracking error:', err);
@@ -456,6 +602,20 @@ export const cancelMyApartmentApplication = async (req: Request, res: Response) 
     const userEmail = pInfo.email || (application.user as any)?.email || '';
 
     await ApartmentApplication.findByIdAndDelete(id);
+
+    await logActivity({
+      actorId: userId,
+      actorRole: 'user',
+      actorName: userName,
+      targetUserId: userId,
+      targetCompanyId: apt?.company?._id || apt?.company,
+      category: 'application',
+      action: 'cancelled',
+      title: 'Application Cancelled',
+      description: `${userName} cancelled application (${application.applicationId || application._id}) for ${apt.title || 'Property'}${application.unitNumber ? ` (Room ${application.unitNumber})` : ''}.`,
+      referenceId: application.applicationId || String(application._id),
+      propertyTitle: apt.title || '',
+    });
 
     return res.json({
       success: true,

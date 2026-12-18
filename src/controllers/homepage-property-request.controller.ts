@@ -4,6 +4,7 @@ import jwt from 'jsonwebtoken';
 import HomepagePropertyRequest from '../models/homepage-property-request.model';
 import User from '../models/user.model';
 import Company from '../models/company.model';
+import { logActivity } from '../utils/activityLogger';
 import Notification from '../models/notification.model';
 import { getSocketIO } from '../utils/socket';
 import config from '../config/environment.config';
@@ -431,6 +432,19 @@ export const toggleIgnoreHomepagePropertyRequest = async (req: AuthedRequest, re
       { new: true }
     ).lean();
 
+    await logActivity({
+      actorId: companyUserId,
+      actorRole: 'company',
+      actorName: (req.user as any)?.name || (req.user as any)?.email || 'Company',
+      targetUserId: (updated as any)?.userId,
+      targetCompanyId: companyUserId,
+      category: 'property_request',
+      action: shouldIgnore ? 'ignored' : 'restored',
+      title: shouldIgnore ? 'Property Request Ignored' : 'Property Request Restored',
+      description: `${shouldIgnore ? 'Ignored' : 'Restored'} property request from ${(updated as any)?.customerName || 'Customer'}.`,
+      referenceId: String(id).slice(-8).toUpperCase(),
+    });
+
     res.json({
       success: true,
       message: shouldIgnore ? 'Property request ignored' : 'Property request restored',
@@ -485,6 +499,19 @@ export const acceptCompanyHomepagePropertyRequest = async (req: AuthedRequest, r
     }
 
     const updated = await HomepagePropertyRequest.findByIdAndUpdate(id, updateOps, { new: true }).lean();
+
+    await logActivity({
+      actorId: companyUserId,
+      actorRole: 'company',
+      actorName: companyName,
+      targetUserId: (request as any)?.userId,
+      targetCompanyId: companyUserId,
+      category: 'property_request',
+      action: 'accepted',
+      title: 'Property Request Accepted',
+      description: `${companyName} accepted property request from ${(request as any)?.customerName || 'Customer'}.`,
+      referenceId: String(id).slice(-8).toUpperCase(),
+    });
 
     res.json({
       success: true,

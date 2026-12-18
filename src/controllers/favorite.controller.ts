@@ -2,6 +2,7 @@ import { RequestHandler } from 'express';
 import Favorite from '../models/favorite.model';
 import Apartment from '../models/apartment.model';
 import { getSocketIO } from '../utils/socket';
+import { logActivity } from '../utils/activityLogger';
 
 // POST /api/favorites/:apartmentId
 // export const addFavorite = async (req: AuthedRequest, res: Response) => {
@@ -75,6 +76,20 @@ export const addFavorite: RequestHandler = async (req, res) => {
       message: `A user added an apartment to favorites`,
     });
 
+    await logActivity({
+      actorId: userId,
+      actorRole: req.user.role || 'user',
+      actorName: (req.user as any).name || (req.user as any).email || 'User',
+      targetUserId: userId,
+      targetCompanyId: apartment.company as any,
+      category: 'favorite',
+      action: 'liked',
+      title: 'Property Added to Favorites',
+      description: `Liked / saved "${apartment.title}" to favorites.`,
+      referenceId: String(apartment._id).slice(-8).toUpperCase(),
+      propertyTitle: apartment.title || '',
+    });
+
     res.status(201).json({ success: true, data: favorite, message: 'Added to favorites' });
   } catch (err: any) {
     console.error('addFavorite error:', err);
@@ -102,6 +117,21 @@ export const removeFavorite: RequestHandler = async (req, res) => {
     if (!removed) {
       return res.status(404).json({ message: 'Favorite not found' });
     }
+
+    const apt = await Apartment.findById(apartmentId).select('company title').lean().catch(() => null);
+    await logActivity({
+      actorId: userId,
+      actorRole: req.user.role || 'user',
+      actorName: (req.user as any).name || (req.user as any).email || 'User',
+      targetUserId: userId,
+      targetCompanyId: (apt as any)?.company,
+      category: 'favorite',
+      action: 'unliked',
+      title: 'Property Removed from Favorites',
+      description: `Removed "${(apt as any)?.title || 'Property'}" from favorites.`,
+      referenceId: String(apartmentId).slice(-8).toUpperCase(),
+      propertyTitle: (apt as any)?.title || '',
+    });
 
     res.json({ success: true, message: 'Removed from favorites' });
   } catch (err: any) {

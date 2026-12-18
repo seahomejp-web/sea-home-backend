@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import crypto from 'crypto';
+import { logActivity } from '../utils/activityLogger';
 import mongoose from 'mongoose';
 import User from '../models/user.model';
 // Email delivery is handled by the frontend mail service.
@@ -452,6 +453,18 @@ export const login = async (req: Request, res: Response) => {
       lastUsedAt: new Date(),
       userAgent: String(req.headers['user-agent'] || ''),
       ipAddress: String(req.ip || ''),
+    });
+
+    await logActivity({
+      actorId: user._id as any,
+      actorRole: user.role,
+      actorName: user.name || user.email,
+      targetUserId: user.role === 'user' ? (user._id as any) : undefined,
+      targetCompanyId: user.role === 'company' ? (user._id as any) : undefined,
+      category: 'auth',
+      action: 'login',
+      title: 'Account Logged In',
+      description: `${user.name || user.email} logged in to SeaHome (${user.role}).`,
     });
 
     return res.json({

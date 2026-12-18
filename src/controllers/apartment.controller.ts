@@ -1,4 +1,5 @@
 // import { Request, Response } from 'express';
+import { logActivity } from '../utils/activityLogger';
 // import Apartment from '../models/apartment.model';
 // import User from '../models/user.model';
 // import { getSocketIO } from '../utils/socket';
@@ -793,6 +794,19 @@ export const createApartment = async (req: ApartmentRequest, res: Response) => {
       message: `A new apartment was created by ${user.role}`,
     });
 
+    await logActivity({
+      actorId: (user as any).id || (user as any)._id,
+      actorRole: (user as any).role,
+      actorName: (user as any).name || (user as any).email || 'Company',
+      targetCompanyId: (apartment as any).company || (user as any).id || (user as any)._id,
+      category: 'property',
+      action: 'created',
+      title: 'Property Listed',
+      description: `Added new property "${apartment.title}" (${apartment.location || 'Location'}).`,
+      referenceId: String(apartment._id).slice(-8).toUpperCase(),
+      propertyTitle: apartment.title || '',
+    });
+
     res.status(201).json({ success: true, message: 'Apartment created', data: apartment });
   } catch (err: any) {
     console.error('❌ Apartment creation error:', err);
@@ -1126,6 +1140,19 @@ export const updateApartment = async (req: ApartmentRequest, res: Response) => {
     // Update fields
     Object.assign(apartment, updatedData);
     await apartment.save();
+
+    await logActivity({
+      actorId: (req.user as any)?.id || (req.user as any)?._id,
+      actorRole: (req.user as any)?.role || 'company',
+      actorName: (req.user as any)?.name || (req.user as any)?.email || 'Company',
+      targetCompanyId: (apartment as any).company || (req.user as any)?.id,
+      category: 'property',
+      action: 'updated',
+      title: 'Property Updated',
+      description: `Updated property listing "${apartment.title}".`,
+      referenceId: String(apartment._id).slice(-8).toUpperCase(),
+      propertyTitle: apartment.title || '',
+    });
 
     res.json({
       success: true,

@@ -1,5 +1,6 @@
 import { RequestHandler } from 'express';
 import VisitRequest from '../models/visit-request.model';
+import { logActivity } from '../utils/activityLogger';
 import Apartment from '../models/apartment.model';
 import User from '../models/user.model';
 import { getSocketIO } from '../utils/socket';
@@ -35,6 +36,19 @@ export const createVisitRequest: RequestHandler = async (req, res) => {
       return res.status(404).json({ message: 'Apartment not found' });
     }
 
+    // Prevent duplicate active visit request by the same user for the same property until cancelled
+    const existingActiveVisit = await VisitRequest.findOne({
+      userId: user._id,
+      apartmentId: apartment._id,
+      deletedAt: null,
+      status: { $ne: 'cancelled' },
+    }).lean();
+    if (existingActiveVisit) {
+      return res.status(400).json({
+        message: 'You have already requested a visit for this property. You can request again only after it is cancelled.',
+      });
+    }
+
     // Create visit request
     const visitRequest = await VisitRequest.create({
       apartmentId: apartment._id,
@@ -62,6 +76,20 @@ export const createVisitRequest: RequestHandler = async (req, res) => {
       userId,
       visitRequestId: visitRequest._id,
       message: `New visit request created for apartment ${apartment.title}`,
+    });
+
+    await logActivity({
+      actorId: req.user.id,
+      actorRole: req.user.role || 'user',
+      actorName: visitRequest.userName || 'User',
+      targetUserId: visitRequest.userId,
+      targetCompanyId: visitRequest.companyId,
+      category: 'visit',
+      action: 'created',
+      title: 'Visit Request Submitted',
+      description: `Requested a property visit for ${apartment.title} on ${visitRequest.preferredDate ? String(visitRequest.preferredDate).slice(0, 10) : ''} at ${visitRequest.preferredTime}.`,
+      referenceId: `VST-${String(visitRequest._id).slice(-8).toUpperCase()}`,
+      propertyTitle: apartment.title || '',
     });
 
     res.status(201).json({ success: true, data: visitRequest, message: 'Visit request created successfully' });
@@ -103,9 +131,35 @@ export const getMyVisitRequests: RequestHandler = async (req, res) => {
     const visitRequests = await VisitRequest.find({ 
       userId: req.user.id,
       deletedAt: null
-    }).sort({ createdAt: -1 });
+    }).sort({ createdAt: -1 }).lean();
 
-    res.json({ success: true, data: visitRequests });
+    const aptIds = Array.from(new Set(visitRequests.map((v: any) => String(v.apartmentId || '')).filter(Boolean)));
+    const companyIds = Array.from(new Set(visitRequests.map((v: any) => String(v.companyId || '')).filter(Boolean)));
+    const [apartments, companyUsers] = await Promise.all([
+      aptIds.length > 0
+        ? Apartment.find({ _id: { $in: aptIds } })
+            .select('title location propertyAddress images rent currency listingPurpose layout area propertyType contactEmail contactPhone description')
+            .lean()
+        : Promise.resolve([]),
+      companyIds.length > 0
+        ? User.find({ _id: { $in: companyIds } }).select('name email').lean()
+        : Promise.resolve([]),
+    ]);
+    const aptMap = new Map<string, any>();
+    apartments.forEach((a: any) => aptMap.set(String(a._id), a));
+    const companyEmailMap = new Map<string, string>();
+    companyUsers.forEach((u: any) => { if (u.email) companyEmailMap.set(String(u._id), u.email); });
+
+    const enriched = visitRequests.map((v: any) => {
+      const apt = aptMap.get(String(v.apartmentId || '')) || null;
+      return {
+        ...v,
+        apartment: apt,
+        companyEmail: apt?.contactEmail || companyEmailMap.get(String(v.companyId || '')) || '',
+      };
+    });
+
+    res.json({ success: true, data: enriched });
   } catch (err: any) {
     console.error('getMyVisitRequests error:', err.message || err);
     res.status(500).json({ message: 'Failed to fetch visit requests' });
@@ -122,10 +176,39 @@ export const getCompanyVisitRequests: RequestHandler = async (req, res) => {
     }
 
     const visitRequests = await VisitRequest.find({ 
-      companyId: req.user.id
-    }).sort({ createdAt: -1 });
+      companyId: req.user.id,
+      deletedAt: null,
+    }).sort({ createdAt: -1 }).lean();
 
-    res.json({ success: true, data: visitRequests });
+    const userIds = Array.from(new Set(visitRequests.map((v: any) => String(v.userId || '')).filter(Boolean)));
+    const aptIds = Array.from(new Set(visitRequests.map((v: any) => String(v.apartmentId || '')).filter(Boolean)));
+    const [users, apartments] = await Promise.all([
+      userIds.length > 0 ? User.find({ _id: { $in: userIds } }).select('avatar profilePicture photo').lean() : Promise.resolve([]),
+      aptIds.length > 0
+        ? Apartment.find({ _id: { $in: aptIds } })
+            .select('title location propertyAddress images rent currency listingPurpose layout area propertyType contactEmail contactPhone description')
+            .lean()
+        : Promise.resolve([]),
+    ]);
+    const avatarByUserId = new Map<string, string>();
+    users.forEach((u: any) => {
+      const pic = u.avatar || u.profilePicture || u.photo || '';
+      if (pic) avatarByUserId.set(String(u._id), pic);
+    });
+    const aptMap = new Map<string, any>();
+    apartments.forEach((a: any) => aptMap.set(String(a._id), a));
+
+    const enriched = visitRequests.map((v: any) => {
+      const apt = aptMap.get(String(v.apartmentId || '')) || null;
+      return {
+        ...v,
+        userAvatar: avatarByUserId.get(String(v.userId || '')) || v.userAvatar || '',
+        apartment: apt,
+        companyEmail: apt?.contactEmail || (req.user as any)?.email || '',
+      };
+    });
+
+    res.json({ success: true, data: enriched });
   } catch (err: any) {
     console.error('getCompanyVisitRequests error:', err.message || err);
     res.status(500).json({ message: 'Failed to fetch visit requests' });
@@ -324,6 +407,20 @@ export const updateVisitRequestStatus: RequestHandler = async (req, res) => {
       message: `Your visit request status has been updated to ${status}`,
     });
 
+    await logActivity({
+      actorId: req.user.id,
+      actorRole: req.user.role,
+      actorName: (req.user as any).name || (req.user as any).email || req.user.role,
+      targetUserId: visitRequest.userId,
+      targetCompanyId: visitRequest.companyId,
+      category: 'visit',
+      action: status === 'cancelled' ? 'cancelled' : 'status_changed',
+      title: `Visit Request ${String(status).toUpperCase()}`,
+      description: `Visit request for ${visitRequest.apartmentTitle || 'Property'} marked as "${status}".`,
+      referenceId: `VST-${String(visitRequest._id).slice(-8).toUpperCase()}`,
+      propertyTitle: visitRequest.apartmentTitle || '',
+    });
+
     res.json({ success: true, data: visitRequest, message: 'Visit request status updated' });
   } catch (err: any) {
     console.error('updateVisitRequestStatus error:', err.message || err);
@@ -333,8 +430,8 @@ export const updateVisitRequestStatus: RequestHandler = async (req, res) => {
 
 export const updateVisitRequest: RequestHandler = async (req, res) => {
   try {
-    if (!req.user || req.user.role !== 'user') {
-      return res.status(403).json({ message: 'User access only' });
+    if (!req.user) {
+      return res.status(401).json({ message: 'Authentication required' });
     }
 
     const visitRequest = await VisitRequest.findById(req.params.id);
@@ -342,12 +439,11 @@ export const updateVisitRequest: RequestHandler = async (req, res) => {
       return res.status(404).json({ message: 'Visit request not found' });
     }
 
-    if (visitRequest.userId.toString() !== req.user.id) {
+    const isOwnerUser = String(visitRequest.userId) === String(req.user.id);
+    const isOwnerCompany = req.user.role === 'company' && String(visitRequest.companyId) === String(req.user.id);
+    const isAdmin = req.user.role === 'admin';
+    if (!isOwnerUser && !isOwnerCompany && !isAdmin) {
       return res.status(403).json({ message: 'Not authorized to update this visit request' });
-    }
-
-    if (visitRequest.status !== 'pending') {
-      return res.status(400).json({ message: 'Only pending visit requests can be updated' });
     }
 
     const updateData: Partial<Pick<
@@ -381,6 +477,21 @@ export const updateVisitRequest: RequestHandler = async (req, res) => {
 
     Object.assign(visitRequest, updateData);
     await visitRequest.save();
+
+    await logActivity({
+      actorId: req.user.id,
+      actorRole: req.user.role,
+      actorName: (req.user as any).name || (req.user as any).email || req.user.role,
+      targetUserId: visitRequest.userId,
+      targetCompanyId: visitRequest.companyId,
+      category: 'visit',
+      action: 'updated',
+      title: 'Visit Schedule Updated',
+      description: `Updated visit schedule for ${visitRequest.apartmentTitle || 'Property'} to ${visitRequest.preferredDate ? String(visitRequest.preferredDate).slice(0, 10) : ''} ${visitRequest.preferredTime || ''}.`,
+      referenceId: `VST-${String(visitRequest._id).slice(-8).toUpperCase()}`,
+      propertyTitle: visitRequest.apartmentTitle || '',
+    });
+
     return res.json({
       success: true,
       data: visitRequest,
@@ -494,16 +605,31 @@ export const deleteVisitRequest: RequestHandler = async (req, res) => {
       return res.status(404).json({ message: 'Visit request not found' });
     }
 
-    // Check authorization: admin can delete any, users can only delete their own
+    // Check authorization: admin can delete any, users can delete their own, companies can delete visits for their properties
     if (req.user.role !== 'admin') {
-      // For non-admin users, verify ownership
-      if (visitRequest.userId.toString() !== req.user.id) {
+      const isOwnerUser = String(visitRequest.userId) === String(req.user.id);
+      const isOwnerCompany = req.user.role === 'company' && String(visitRequest.companyId) === String(req.user.id);
+      if (!isOwnerUser && !isOwnerCompany) {
         return res.status(403).json({ message: 'Not authorized to delete this visit request' });
       }
     }
 
     visitRequest.deletedAt = new Date();
     await visitRequest.save();
+
+    await logActivity({
+      actorId: req.user.id,
+      actorRole: req.user.role,
+      actorName: (req.user as any).name || (req.user as any).email || 'User',
+      targetUserId: visitRequest.userId,
+      targetCompanyId: visitRequest.companyId,
+      category: 'visit',
+      action: 'deleted',
+      title: 'Visit Request Deleted',
+      description: `Deleted visit request for ${visitRequest.apartmentTitle || 'Property'} (${visitRequest.preferredDate} ${visitRequest.preferredTime}).`,
+      referenceId: `VST-${String(visitRequest._id).slice(-8).toUpperCase()}`,
+      propertyTitle: visitRequest.apartmentTitle || '',
+    });
 
     res.json({ success: true, message: 'Visit request deleted successfully' });
   } catch (err: any) {

@@ -3,7 +3,14 @@ import mongoose, { Schema, Document } from 'mongoose';
 export interface IApartmentApplication extends Document {
   user: mongoose.Types.ObjectId;
   apartment: mongoose.Types.ObjectId;
+  applicationId?: string;
+  trackingId?: string;
+  orderId?: string;
   unitNumber?: string;
+  unitRent?: number;
+  unitLayout?: string;
+  unitFloor?: string;
+  unitSize?: number;
   country?: string;
   visaCategory?: string;
   statusDetails?: any;
@@ -67,7 +74,14 @@ export interface IApartmentApplication extends Document {
 const ApartmentApplicationSchema = new Schema<IApartmentApplication>({
   user: { type: Schema.Types.ObjectId, ref: 'User', required: true },
   apartment: { type: Schema.Types.ObjectId, ref: 'Apartment', required: true },
+  applicationId: { type: String, trim: true, index: true },
+  trackingId: { type: String, trim: true, index: true },
+  orderId: { type: String, trim: true, index: true },
   unitNumber: { type: String, trim: true },
+  unitRent: { type: Number },
+  unitLayout: { type: String, trim: true },
+  unitFloor: { type: String, trim: true },
+  unitSize: { type: Number },
   country: { type: String, trim: true },
   visaCategory: { type: String, trim: true },
   statusDetails: { type: Schema.Types.Mixed, default: {} },
