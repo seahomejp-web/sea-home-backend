@@ -8,7 +8,10 @@ import {
   deleteHomepagePropertyRequest,
   deleteUserHomepagePropertyRequest,
   getHomepagePropertyRequestStats,
-  getUserHomepagePropertyRequests
+  getUserHomepagePropertyRequests,
+  getCompanyHomepagePropertyRequests,
+  toggleIgnoreHomepagePropertyRequest,
+  acceptCompanyHomepagePropertyRequest
 } from '../controllers/homepage-property-request.controller';
 
 const router = Router();
@@ -19,6 +22,11 @@ router.post('/', createHomepagePropertyRequest);
 // User routes - Get and delete user's own homepage property requests
 router.get('/user', authMiddleware, getUserHomepagePropertyRequests);
 router.delete('/user/:id', authMiddleware, deleteUserHomepagePropertyRequest);
+
+// Company routes - View all active property requests and ignore/restore individually
+router.get('/company', authMiddleware, requireRole(['company', 'admin', 'agent']), getCompanyHomepagePropertyRequests);
+router.patch('/company/:id/ignore', authMiddleware, requireRole(['company', 'admin', 'agent']), toggleIgnoreHomepagePropertyRequest);
+router.patch('/company/:id/accept', authMiddleware, requireRole(['company', 'admin', 'agent']), acceptCompanyHomepagePropertyRequest);
 
 // Protected routes - Admin only
 router.use(authMiddleware);

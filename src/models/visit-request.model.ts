@@ -8,6 +8,7 @@ export interface IVisitRequest extends Document {
   userName: string;
   userEmail: string;
   userPhone: string;
+  country?: string;
   preferredDate: Date;
   preferredTime: string;
   additionalNotes?: string;
@@ -25,6 +26,7 @@ const VisitRequestSchema = new Schema<IVisitRequest>({
   userName: { type: String, required: true },
   userEmail: { type: String, required: true },
   userPhone: { type: String, required: true },
+  country: { type: String, trim: true },
   preferredDate: { type: Date, required: true },
   preferredTime: { type: String, required: true },
   additionalNotes: { type: String },

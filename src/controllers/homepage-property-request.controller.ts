@@ -3,6 +3,7 @@ import mongoose, { Types } from 'mongoose';
 import jwt from 'jsonwebtoken';
 import HomepagePropertyRequest from '../models/homepage-property-request.model';
 import User from '../models/user.model';
+import Company from '../models/company.model';
 import Notification from '../models/notification.model';
 import { getSocketIO } from '../utils/socket';
 import config from '../config/environment.config';
@@ -27,9 +28,19 @@ export const createHomepagePropertyRequest = async (req: AuthedRequest, res: Res
       layout,
       japaneseLevel,
       visaType,
+      country,
+      prefecture,
       city,
       stationName,
+      schoolLocation,
+      schoolName,
+      workplaceLocation,
+      workplaceName,
       numberOfPersons,
+      relation,
+      hasJapaneseEmergencyContact,
+      customerSnsLink,
+      customerSnsGroupLink,
       hasChildrenUnder10,
       additionalNotes,
       countryCode,
@@ -43,11 +54,10 @@ export const createHomepagePropertyRequest = async (req: AuthedRequest, res: Res
       'customerEmail',
       'rentBudget',
       'initialCost',
-      'residents',
       'moveInDate'
     ];
 
-    const missingFields = requiredFields.filter(field => !req.body[field]);
+    const missingFields = requiredFields.filter(field => !req.body[field] || String(req.body[field]).trim() === '');
     if (missingFields.length > 0) {
       return res.status(400).json({
         success: false,
@@ -55,48 +65,55 @@ export const createHomepagePropertyRequest = async (req: AuthedRequest, res: Res
       });
     }
 
-    // Validate conditional fields
-    if ((residents === 'family' || residents === 'friends') && !numberOfPersons) {
-      return res.status(400).json({
-        success: false,
-        message: 'Number of persons is required for family or friends'
-      });
-    }
-
-    if (residents === 'family' && !hasChildrenUnder10) {
-      return res.status(400).json({
-        success: false,
-        message: 'Children under 10 information is required for family'
-      });
+    // Resolve authenticated user ID if available
+    let resolvedCustomerId = customerId || '';
+    const authHeaderForUser = req.headers.authorization;
+    if (authHeaderForUser && authHeaderForUser.startsWith('Bearer ')) {
+      try {
+        const decoded = jwt.verify(authHeaderForUser.substring(7), config.JWT_SECRET) as any;
+        const tokenUid = decoded.id || decoded.userId || decoded._id;
+        if (tokenUid && !resolvedCustomerId) {
+          resolvedCustomerId = String(tokenUid);
+        }
+      } catch {
+        // ignore invalid token on public endpoint
+      }
     }
 
     // Create the property request
     const requestData: any = {
-      customerId: customerId || 'anonymous',
+      customerId: resolvedCustomerId || 'anonymous',
       customerName: customerName || 'Anonymous User',
       customerEmail: customerEmail || 'anonymous@seahome.net',
       requestDate: new Date(),
-      rentBudget,
-      initialCost,
-      residents,
-      moveInDate,
+      rentBudget: String(rentBudget).trim(),
+      initialCost: String(initialCost).trim(),
+      residents: residents || '',
+      moveInDate: String(moveInDate).trim(),
       layout: layout || '',
       japaneseLevel: japaneseLevel || '',
       visaType: visaType || '',
+      country: country || '',
+      prefecture: prefecture || '',
       city: city || '',
       stationName: stationName || '',
-      hasChildrenUnder10: hasChildrenUnder10 === 'yes' || hasChildrenUnder10 === true ? 'yes' : 'no',
+      schoolLocation: schoolLocation || '',
+      schoolName: schoolName || '',
+      workplaceLocation: workplaceLocation || '',
+      workplaceName: workplaceName || '',
+      numberOfPersons: numberOfPersons ? String(numberOfPersons).trim() : '',
+      relation: relation || '',
+      hasJapaneseEmergencyContact: hasJapaneseEmergencyContact || '',
+      customerSnsLink: customerSnsLink || '',
+      customerSnsGroupLink: customerSnsGroupLink || '',
+      hasChildrenUnder10: hasChildrenUnder10 || '',
       additionalNotes: additionalNotes || '',
       countryCode: countryCode || '',
       phoneNumber: phoneNumber || '',
-      whatsappAvailable: whatsappAvailable || false,
+      whatsappAvailable: Boolean(whatsappAvailable),
+      ignoredBy: [],
       source: 'homepage'
     };
-    
-    // Only set numberOfPersons if residents is family or friends
-    if ((residents === 'family' || residents === 'friends') && numberOfPersons) {
-      requestData.numberOfPersons = numberOfPersons;
-    }
     
     // Include customerUserId if provided (for agent-submitted requests)
     if (customerUserId && customerUserId.trim() !== '') {
@@ -156,14 +173,31 @@ export const createHomepagePropertyRequest = async (req: AuthedRequest, res: Res
     
     const propertyRequest = await HomepagePropertyRequest.create(requestData);
 
-    // Create notifications for all admin users
+    // Create notifications for all admin & company users and collect unique company emails
+    const companyEmailSet = new Set<string>();
     try {
-      const adminUsers = await User.find({ role: 'admin' });
-      const notificationPromises = adminUsers.map(admin => 
+      const [recipients, companies] = await Promise.all([
+        User.find({ role: { $in: ['admin', 'company'] } }).select('_id email role').lean(),
+        Company.find({}).select('email').lean(),
+      ]);
+
+      recipients.forEach((u: any) => {
+        if (u.role === 'company' && u.email && String(u.email).includes('@')) {
+          companyEmailSet.add(String(u.email).trim().toLowerCase());
+        }
+      });
+      companies.forEach((c: any) => {
+        if (c.email && String(c.email).includes('@')) {
+          companyEmailSet.add(String(c.email).trim().toLowerCase());
+        }
+      });
+
+      const locationLabel = [propertyRequest.prefecture, propertyRequest.city].filter(Boolean).join(', ');
+      const notificationPromises = recipients.map((recipient: any) =>
         Notification.create({
-          userId: admin._id,
+          userId: recipient._id,
           title: 'New Property Request',
-          message: `${propertyRequest.customerName || 'A user'} submitted a new property request${propertyRequest.city ? ` in ${propertyRequest.city}` : ''}`,
+          message: `${propertyRequest.customerName || 'A user'} submitted a new property request${locationLabel ? ` in ${locationLabel}` : ''}`,
           type: 'property_request',
           category: 'property_request',
           priority: 'medium',
@@ -172,6 +206,7 @@ export const createHomepagePropertyRequest = async (req: AuthedRequest, res: Res
           metadata: {
             requestId: String(propertyRequest._id),
             customerName: propertyRequest.customerName,
+            prefecture: propertyRequest.prefecture,
             city: propertyRequest.city,
             stationName: propertyRequest.stationName,
             rentBudget: propertyRequest.rentBudget,
@@ -182,29 +217,34 @@ export const createHomepagePropertyRequest = async (req: AuthedRequest, res: Res
       await Promise.all(notificationPromises);
     } catch (notifError) {
       console.error('⚠️ Error creating notifications:', notifError);
-      // Don't fail the request if notification creation fails
     }
 
-    // Emit real-time Socket.IO notification
+    const companyEmails = Array.from(companyEmailSet);
+
+    // Emit real-time Socket.IO notification to admins and companies
     try {
       const io = getSocketIO();
-      io.to('role_admin').emit('notification', {
+      const payload = {
         type: 'property_request_created',
         requestId: propertyRequest._id,
         customerName: propertyRequest.customerName,
+        prefecture: propertyRequest.prefecture,
         city: propertyRequest.city,
         message: `New property request from ${propertyRequest.customerName || 'User'}${propertyRequest.city ? ` in ${propertyRequest.city}` : ''}`,
         timestamp: new Date().toISOString()
-      });
+      };
+      io.to('role_admin').emit('notification', payload);
+      io.to('role_company').emit('notification', payload);
     } catch (socketError) {
       console.error('⚠️ Error emitting Socket.IO notification:', socketError);
-      // Don't fail the request if Socket.IO fails
     }
 
     res.status(201).json({
       success: true,
-      message: 'Property request submitted successfully',
-      data: propertyRequest
+      message: 'Property request submitted successfully and sent to all companies',
+      data: propertyRequest,
+      companyEmails,
+      notifiedCompaniesCount: companyEmails.length
     });
   } catch (error: any) {
     console.error('createHomepagePropertyRequest error:', error);
@@ -244,11 +284,14 @@ export const getUserHomepagePropertyRequests = async (req: AuthedRequest, res: R
       });
     }
 
-    // Filter by both customerId and customerEmail to ensure we only get this user's requests
+    // Filter by customerId, customerUserId, or customerEmail and exclude cancelled
+    const userIdStr = String(userId);
     const filter: any = {
+      status: { $ne: 'cancelled' },
       $or: [
-        { customerId: userId },
-        { customerUserId: userId },
+        { customerId: userIdStr },
+        { customerUserId: userIdStr },
+        { customerEmail: user.email?.toLowerCase() },
         { customerEmail: user.email }
       ]
     };
@@ -256,11 +299,17 @@ export const getUserHomepagePropertyRequests = async (req: AuthedRequest, res: R
     const propertyRequests = await HomepagePropertyRequest.find(filter)
       .sort({ createdAt: -1 })
       .populate('assignedAgent', 'name email')
-      .populate('assignedCompany', 'name');
+      .populate('assignedCompany', 'name')
+      .lean();
+
+    const userAvatar = (user as any).avatar || (user as any).profileImage || (user as any).photo || '';
 
     res.json({
       success: true,
-      data: propertyRequests
+      data: propertyRequests.map((r: any) => ({
+        ...r,
+        customerAvatar: userAvatar,
+      })),
     });
   } catch (error: any) {
     console.error('getUserHomepagePropertyRequests error:', error.message);
@@ -268,6 +317,187 @@ export const getUserHomepagePropertyRequests = async (req: AuthedRequest, res: R
       success: false,
       message: 'Failed to fetch user property requests',
       error: error.message
+    });
+  }
+};
+
+// Get all active homepage property requests for a company (excluding ones ignored by this company unless includeIgnored=true)
+export const getCompanyHomepagePropertyRequests = async (req: AuthedRequest, res: Response) => {
+  try {
+    const companyUserId = String(req.user?.id || req.user?.userId || req.user?._id || '');
+    if (!companyUserId) {
+      return res.status(401).json({ success: false, message: 'Unauthorized' });
+    }
+    const includeIgnored = String(req.query.includeIgnored || 'false').toLowerCase() === 'true';
+
+    const allRequests = await HomepagePropertyRequest.find({ status: { $ne: 'cancelled' } })
+      .sort({ createdAt: -1 })
+      .lean();
+
+    // Look up requesting users' profile avatars
+    const customerIds = Array.from(
+      new Set(
+        allRequests
+          .map((r: any) => String(r.customerId || r.customerUserId || '').trim())
+          .filter((id) => id.length === 24 && mongoose.Types.ObjectId.isValid(id))
+      )
+    );
+    const customerEmails = Array.from(
+      new Set(
+        allRequests
+          .map((r: any) => String(r.customerEmail || '').trim().toLowerCase())
+          .filter((e) => e.includes('@'))
+      )
+    );
+    const matchedUsers = await User.find({
+      $or: [
+        ...(customerIds.length > 0 ? [{ _id: { $in: customerIds } }] : []),
+        ...(customerEmails.length > 0 ? [{ email: { $in: customerEmails } }] : []),
+      ],
+    })
+      .select('_id email avatar profileImage photo')
+      .lean();
+
+    const avatarById = new Map<string, string>();
+    const avatarByEmail = new Map<string, string>();
+    matchedUsers.forEach((u: any) => {
+      const pic = u.avatar || u.profileImage || u.photo || '';
+      if (pic) {
+        avatarById.set(String(u._id), pic);
+        if (u.email) avatarByEmail.set(String(u.email).toLowerCase(), pic);
+      }
+    });
+
+    const filtered = includeIgnored
+      ? allRequests
+      : allRequests.filter((r: any) => !Array.isArray(r.ignoredBy) || !r.ignoredBy.includes(companyUserId));
+
+    const ignoredCount = allRequests.filter(
+      (r: any) => Array.isArray(r.ignoredBy) && r.ignoredBy.includes(companyUserId)
+    ).length;
+
+    res.json({
+      success: true,
+      data: filtered.map((r: any) => {
+        const cid = String(r.customerId || r.customerUserId || '').trim();
+        const cemail = String(r.customerEmail || '').trim().toLowerCase();
+        const customerAvatar = avatarById.get(cid) || avatarByEmail.get(cemail) || '';
+        const isAcceptedByMe =
+          Array.isArray(r.acceptedBy) &&
+          r.acceptedBy.some((a: any) => String(a.companyId) === companyUserId);
+        return {
+          ...r,
+          customerAvatar,
+          isIgnored: Array.isArray(r.ignoredBy) && r.ignoredBy.includes(companyUserId),
+          isAcceptedByMe,
+        };
+      }),
+      meta: {
+        totalActive: allRequests.length - ignoredCount,
+        ignoredCount,
+      },
+    });
+  } catch (error: any) {
+    console.error('getCompanyHomepagePropertyRequests error:', error.message);
+    res.status(500).json({
+      success: false,
+      message: 'Failed to fetch company property requests',
+      error: error.message,
+    });
+  }
+};
+
+// Toggle ignore status for a homepage property request (per-company)
+export const toggleIgnoreHomepagePropertyRequest = async (req: AuthedRequest, res: Response) => {
+  try {
+    const { id } = req.params;
+    const companyUserId = String(req.user?.id || req.user?.userId || req.user?._id || '');
+    if (!companyUserId) {
+      return res.status(401).json({ success: false, message: 'Unauthorized' });
+    }
+
+    const request = await HomepagePropertyRequest.findById(id);
+    if (!request) {
+      return res.status(404).json({ success: false, message: 'Property request not found' });
+    }
+
+    const shouldIgnore = req.body?.ignore !== undefined ? Boolean(req.body.ignore) : !(request.ignoredBy || []).includes(companyUserId);
+
+    const updated = await HomepagePropertyRequest.findByIdAndUpdate(
+      id,
+      shouldIgnore
+        ? { $addToSet: { ignoredBy: companyUserId } }
+        : { $pull: { ignoredBy: companyUserId } },
+      { new: true }
+    ).lean();
+
+    res.json({
+      success: true,
+      message: shouldIgnore ? 'Property request ignored' : 'Property request restored',
+      data: updated,
+    });
+  } catch (error: any) {
+    console.error('toggleIgnoreHomepagePropertyRequest error:', error.message);
+    res.status(500).json({
+      success: false,
+      message: 'Failed to update ignore status',
+      error: error.message,
+    });
+  }
+};
+
+// Accept a homepage property request on behalf of the logged-in company
+export const acceptCompanyHomepagePropertyRequest = async (req: AuthedRequest, res: Response) => {
+  try {
+    const { id } = req.params;
+    const companyUserId = String(req.user?.id || req.user?.userId || req.user?._id || '');
+    if (!companyUserId) {
+      return res.status(401).json({ success: false, message: 'Unauthorized' });
+    }
+
+    const request = await HomepagePropertyRequest.findById(id);
+    if (!request) {
+      return res.status(404).json({ success: false, message: 'Property request not found' });
+    }
+
+    const companyUser = await User.findById(companyUserId).select('name email').lean();
+    const companyDoc = await Company.findOne({ user: companyUserId }).select('name email').lean();
+    const companyName = (companyDoc as any)?.name || (companyUser as any)?.name || 'Partner Company';
+    const companyEmail = (companyDoc as any)?.email || (companyUser as any)?.email || '';
+
+    const alreadyAccepted = (request.acceptedBy || []).some(
+      (a: any) => String(a.companyId) === companyUserId
+    );
+
+    const updateOps: any = {
+      $pull: { ignoredBy: companyUserId },
+      $set: { status: request.status === 'pending' ? 'in_progress' : request.status },
+    };
+    if (!alreadyAccepted) {
+      updateOps.$push = {
+        acceptedBy: {
+          companyId: companyUserId,
+          companyName,
+          companyEmail,
+          acceptedAt: new Date(),
+        },
+      };
+    }
+
+    const updated = await HomepagePropertyRequest.findByIdAndUpdate(id, updateOps, { new: true }).lean();
+
+    res.json({
+      success: true,
+      message: 'Property request accepted successfully',
+      data: updated,
+      company: { name: companyName, email: companyEmail },
+    });
+  } catch (error: any) {
+    console.error('acceptCompanyHomepagePropertyRequest error:', error.message);
+    res.status(500).json({
+      success: false,
+      message: 'Failed to accept property request',
+      error: error.message,
     });
   }
 };

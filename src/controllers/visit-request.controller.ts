@@ -12,7 +12,7 @@ export const createVisitRequest: RequestHandler = async (req, res) => {
   try {
     if (!req.user) return res.status(401).json({ message: 'Unauthorized' });
 
-    const { apartmentId, apartmentTitle, apartmentLocation, preferredDate, preferredTime, additionalNotes } = req.body;
+    const { apartmentId, apartmentTitle, apartmentLocation, country, preferredDate, preferredTime, additionalNotes } = req.body;
     const userId = req.user.id;
 
     // Validate required fields
@@ -44,6 +44,7 @@ export const createVisitRequest: RequestHandler = async (req, res) => {
       userName: user.name,
       userEmail: user.email,
       userPhone: user.phone || 'N/A',
+      country: country || '',
       preferredDate,
       preferredTime,
       additionalNotes,

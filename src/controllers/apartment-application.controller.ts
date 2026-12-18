@@ -1,29 +1,127 @@
 import { Request, Response } from 'express';
 import ApartmentApplication from '../models/apartment-application.model';
 import Apartment from '../models/apartment.model';
+import User from '../models/user.model';
+import Company from '../models/company.model';
+import Notification from '../models/notification.model';
+
+const resolveCompanyContact = async (apartment: any) => {
+  const companyUserId = apartment?.company?._id || apartment?.company;
+  let companyName = apartment?.agentName || apartment?.propertyOwnerCompany || 'Property Company';
+  let companyEmail = apartment?.contactEmail || '';
+  if (companyUserId) {
+    const [cUser, cDoc] = await Promise.all([
+      User.findById(companyUserId).select('name email').lean().catch(() => null),
+      Company.findOne({ user: companyUserId }).select('name email').lean().catch(() => null),
+    ]);
+    companyName = (cDoc as any)?.name || (cUser as any)?.name || companyName;
+    companyEmail = companyEmail || (cDoc as any)?.email || (cUser as any)?.email || '';
+  }
+  return { companyName, companyEmail, companyUserId: companyUserId ? String(companyUserId) : '' };
+};
 
 export const createApartmentApplication = async (req: Request, res: Response) => {
   try {
-    const userId = (req as any).user?.id;
+    const reqUser = (req as any).user;
+    const userId = reqUser?.id || reqUser?.userId || reqUser?._id;
     if (!userId) return res.status(401).json({ success: false, message: 'Unauthorized' });
 
-    const { apartmentId, personalInfo, employmentInfo, emergencyContactJapan, emergencyContactHomeCountry, documents } = req.body;
+    if (reqUser?.role && reqUser.role !== 'user') {
+      return res.status(403).json({ success: false, message: 'Only User accounts can apply for properties.' });
+    }
+
+    const { apartmentId, unitNumber, country, visaCategory, statusDetails, personalInfo, employmentInfo, emergencyContactJapan, emergencyContactHomeCountry, documents } = req.body;
+    if (!apartmentId) {
+      return res.status(400).json({ success: false, message: 'Property ID is required.' });
+    }
 
     const apartment = await Apartment.findById(apartmentId);
-    if (!apartment) return res.status(404).json({ success: false, message: 'Apartment not found' });
+    if (!apartment || apartment.deletedAt) {
+      return res.status(404).json({ success: false, message: 'Apartment not found' });
+    }
+    if ((apartment as any).status === 'sold') {
+      return res.status(400).json({ success: false, message: 'This property has already been sold.' });
+    }
 
+    const cleanUnit = unitNumber ? String(unitNumber).trim() : '';
+    if (cleanUnit && Array.isArray((apartment as any).units)) {
+      const matchedUnit = (apartment as any).units.find((u: any) => String(u.unitNumber).trim() === cleanUnit);
+      if (matchedUnit && (matchedUnit.status === 'sold' || matchedUnit.status === 'rented')) {
+        return res.status(400).json({ success: false, message: `Room ${cleanUnit} is already sold out.` });
+      }
+    }
+
+    // Prevent duplicate active application by the same user for the same property/unit
+    const dupFilter: any = {
+      user: userId,
+      apartment: apartmentId,
+      status: { $nin: ['withdrawn', 'rejected'] },
+    };
+    if (cleanUnit) dupFilter.unitNumber = cleanUnit;
+    const existing = await ApartmentApplication.findOne(dupFilter).lean();
+    if (existing) {
+      return res.status(400).json({
+        success: false,
+        message: cleanUnit
+          ? `You have already applied for Room ${cleanUnit} of this property.`
+          : 'You have already applied for this property.',
+      });
+    }
+
+    const resolvedCountry = String(country || personalInfo?.country || '').trim();
     const application = await ApartmentApplication.create({
       user: userId,
       apartment: apartmentId,
-      personalInfo,
-      employmentInfo,
-      emergencyContactJapan,
-      emergencyContactHomeCountry,
-      documents,
+      ...(cleanUnit ? { unitNumber: cleanUnit } : {}),
+      ...(resolvedCountry ? { country: resolvedCountry } : {}),
+      ...(visaCategory ? { visaCategory: String(visaCategory).trim() } : {}),
+      statusDetails: statusDetails || employmentInfo || {},
+      personalInfo: personalInfo || {},
+      employmentInfo: employmentInfo || statusDetails || {},
+      emergencyContactJapan: emergencyContactJapan || {},
+      emergencyContactHomeCountry: emergencyContactHomeCountry || {},
+      documents: documents || {},
       status: 'pending'
     });
 
-    return res.status(201).json({ success: true, data: application });
+    const applicantDoc = await User.findById(userId).select('name email').lean().catch(() => null);
+    const userName =
+      `${personalInfo?.firstName || ''} ${personalInfo?.lastName || ''}`.trim() ||
+      (applicantDoc as any)?.name ||
+      'Applicant';
+    const userEmail = personalInfo?.email || (applicantDoc as any)?.email || '';
+    const { companyName, companyEmail, companyUserId } = await resolveCompanyContact(apartment);
+
+    // Create in-app notification for the company owner
+    if (companyUserId) {
+      Notification.create({
+        userId: companyUserId,
+        title: 'New Property Application',
+        message: `${userName} applied for ${apartment.title}${cleanUnit ? ` (Room ${cleanUnit})` : ''}`,
+        type: 'application',
+        category: 'application',
+        priority: 'high',
+        status: 'unread',
+      }).catch(() => {});
+    }
+
+    return res.status(201).json({
+      success: true,
+      message: 'Application submitted successfully',
+      data: application,
+      notifications: {
+        userName,
+        userEmail,
+        companyName,
+        companyEmail,
+        apartmentTitle: apartment.title,
+        apartmentLocation: apartment.location || apartment.propertyAddress || '',
+        rent: apartment.rent,
+        currency: (apartment as any).currency || 'JPY',
+        listingPurpose: (apartment as any).listingPurpose || 'rent',
+        unitNumber: cleanUnit,
+      },
+    });
   } catch (err) {
     console.error('createApartmentApplication error:', err);
     return res.status(500).json({ success: false, message: 'Failed to create apartment application' });
@@ -32,11 +130,15 @@ export const createApartmentApplication = async (req: Request, res: Response) =>
 
 export const getMyApartmentApplications = async (req: Request, res: Response) => {
   try {
-    const userId = (req as any).user?.id;
+    const userId = (req as any).user?.id || (req as any).user?.userId || (req as any).user?._id;
     if (!userId) return res.status(401).json({ success: false, message: 'Unauthorized' });
 
-    const apps = await ApartmentApplication.find({ user: userId })
-      .populate('apartment')
+    const apps = await ApartmentApplication.find({ user: userId, status: { $ne: 'withdrawn' } })
+      .populate({
+        path: 'apartment',
+        populate: { path: 'company', select: 'name email phone' },
+      })
+      .populate('user', 'name email phone avatar')
       .populate('reviewedBy', 'name email')
       .sort({ createdAt: -1 });
     return res.json({ success: true, data: apps });
@@ -112,11 +214,12 @@ export const getCompanyApartmentApplications = async (req: Request, res: Respons
       return res.json({ success: true, data: [] });
     }
 
-    // Find all applications for these apartments
+    // Find all active applications for these apartments
     const apps = await ApartmentApplication.find({ 
-      apartment: { $in: apartmentIds } 
+      apartment: { $in: apartmentIds },
+      status: { $ne: 'withdrawn' }
     })
-      .populate('apartment', 'title location rent layout area images propertyAddress')
+      .populate('apartment', 'title location rent currency billingPeriod listingPurpose layout area images propertyAddress contactEmail contactPhone units')
       .populate({
         path: 'apartment',
         populate: {
@@ -124,7 +227,7 @@ export const getCompanyApartmentApplications = async (req: Request, res: Respons
           select: 'name email phone'
         }
       })
-      .populate('user', 'name email phone')
+      .populate('user', 'name email phone avatar')
       .populate('reviewedBy', 'name email')
       .sort({ createdAt: -1 });
     
@@ -291,6 +394,56 @@ export const updateApartmentApplicationTracking = async (req: Request, res: Resp
   } catch (err) {
     console.error('updateApartmentApplicationTracking error:', err);
     return res.status(500).json({ success: false, message: 'Failed to update application tracking' });
+  }
+};
+
+export const cancelMyApartmentApplication = async (req: Request, res: Response) => {
+  try {
+    const reqUser = (req as any).user;
+    const userId = String(reqUser?.id || reqUser?.userId || reqUser?._id || '');
+    if (!userId) return res.status(401).json({ success: false, message: 'Unauthorized' });
+
+    const { id } = req.params;
+    const application = await ApartmentApplication.findById(id)
+      .populate('apartment')
+      .populate('user', 'name email');
+
+    if (!application) {
+      return res.status(404).json({ success: false, message: 'Application not found' });
+    }
+
+    const ownerId = String((application.user as any)?._id || application.user || '');
+    if (ownerId !== userId && reqUser?.role !== 'admin') {
+      return res.status(403).json({ success: false, message: 'You can only cancel your own application.' });
+    }
+
+    const apt: any = application.apartment || {};
+    const { companyName, companyEmail } = await resolveCompanyContact(apt);
+    const pInfo: any = application.personalInfo || {};
+    const userName =
+      `${pInfo.firstName || ''} ${pInfo.lastName || ''}`.trim() ||
+      (application.user as any)?.name ||
+      'Applicant';
+    const userEmail = pInfo.email || (application.user as any)?.email || '';
+
+    await ApartmentApplication.findByIdAndDelete(id);
+
+    return res.json({
+      success: true,
+      message: 'Application cancelled successfully',
+      notifications: {
+        userName,
+        userEmail,
+        companyName,
+        companyEmail,
+        apartmentTitle: apt.title || 'Property',
+        apartmentLocation: apt.location || apt.propertyAddress || '',
+        unitNumber: application.unitNumber || '',
+      },
+    });
+  } catch (err) {
+    console.error('cancelMyApartmentApplication error:', err);
+    return res.status(500).json({ success: false, message: 'Failed to cancel application' });
   }
 };
 

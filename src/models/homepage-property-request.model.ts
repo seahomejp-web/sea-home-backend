@@ -11,19 +11,36 @@ export interface IHomepagePropertyRequest extends Document {
   // Form fields from homepage
   rentBudget: string;
   initialCost: string;
-  residents: string;
+  residents?: string;
   moveInDate: string;
   layout?: string;
   japaneseLevel?: string;
   visaType?: string;
+  country?: string;
+  prefecture?: string;
   city?: string;
   stationName?: string;
+  schoolLocation?: string;
+  schoolName?: string;
+  workplaceLocation?: string;
+  workplaceName?: string;
   numberOfPersons?: string;
+  relation?: string;
+  hasJapaneseEmergencyContact?: string;
+  customerSnsLink?: string;
+  customerSnsGroupLink?: string;
   hasChildrenUnder10?: string;
   additionalNotes?: string;
   countryCode?: string;
   phoneNumber?: string;
   whatsappAvailable?: boolean;
+  ignoredBy?: string[];
+  acceptedBy?: Array<{
+    companyId: string;
+    companyName: string;
+    companyEmail?: string;
+    acceptedAt: Date;
+  }>;
   
   // Admin fields
   assignedAgent?: mongoose.Types.ObjectId;
@@ -84,8 +101,8 @@ const HomepagePropertyRequestSchema = new Schema<IHomepagePropertyRequest>({
   },
   residents: {
     type: String,
-    required: true,
-    enum: ['alone', 'family', 'friends', 'couple']
+    required: false,
+    trim: true
   },
   moveInDate: {
     type: String,
@@ -100,9 +117,19 @@ const HomepagePropertyRequestSchema = new Schema<IHomepagePropertyRequest>({
   japaneseLevel: {
     type: String,
     required: false,
-    enum: ['none', 'basic', 'conversational', 'fluent', 'native']
+    trim: true
   },
   visaType: {
+    type: String,
+    required: false,
+    trim: true
+  },
+  country: {
+    type: String,
+    required: false,
+    trim: true
+  },
+  prefecture: {
     type: String,
     required: false,
     trim: true
@@ -116,13 +143,46 @@ const HomepagePropertyRequestSchema = new Schema<IHomepagePropertyRequest>({
     type: String,
     trim: true
   },
+  schoolLocation: {
+    type: String,
+    trim: true
+  },
+  schoolName: {
+    type: String,
+    trim: true
+  },
+  workplaceLocation: {
+    type: String,
+    trim: true
+  },
+  workplaceName: {
+    type: String,
+    trim: true
+  },
   numberOfPersons: {
     type: String,
-    enum: ['2', '3', '4', '5', '6+']
+    trim: true
+  },
+  relation: {
+    type: String,
+    trim: true
+  },
+  hasJapaneseEmergencyContact: {
+    type: String,
+    trim: true
+  },
+  customerSnsLink: {
+    type: String,
+    trim: true
+  },
+  customerSnsGroupLink: {
+    type: String,
+    trim: true
   },
   hasChildrenUnder10: {
     type: String,
-    enum: ['yes', 'no']
+    required: false,
+    trim: true
   },
   additionalNotes: {
     type: String,
@@ -139,6 +199,21 @@ const HomepagePropertyRequestSchema = new Schema<IHomepagePropertyRequest>({
   whatsappAvailable: {
     type: Boolean,
     default: false
+  },
+  ignoredBy: {
+    type: [String],
+    default: []
+  },
+  acceptedBy: {
+    type: [
+      {
+        companyId: { type: String, required: true },
+        companyName: { type: String, required: true },
+        companyEmail: { type: String },
+        acceptedAt: { type: Date, default: Date.now },
+      },
+    ],
+    default: [],
   },
   
   // Admin fields

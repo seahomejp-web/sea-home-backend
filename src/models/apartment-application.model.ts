@@ -3,6 +3,10 @@ import mongoose, { Schema, Document } from 'mongoose';
 export interface IApartmentApplication extends Document {
   user: mongoose.Types.ObjectId;
   apartment: mongoose.Types.ObjectId;
+  unitNumber?: string;
+  country?: string;
+  visaCategory?: string;
+  statusDetails?: any;
   status: 'pending' | 'under_review' | 'approved' | 'rejected' | 'withdrawn';
   personalInfo: any;
   employmentInfo: any;
@@ -63,6 +67,10 @@ export interface IApartmentApplication extends Document {
 const ApartmentApplicationSchema = new Schema<IApartmentApplication>({
   user: { type: Schema.Types.ObjectId, ref: 'User', required: true },
   apartment: { type: Schema.Types.ObjectId, ref: 'Apartment', required: true },
+  unitNumber: { type: String, trim: true },
+  country: { type: String, trim: true },
+  visaCategory: { type: String, trim: true },
+  statusDetails: { type: Schema.Types.Mixed, default: {} },
   status: { type: String, enum: ['pending', 'under_review', 'approved', 'rejected', 'withdrawn'], default: 'pending' },
   personalInfo: { type: Schema.Types.Mixed, default: {} },
   employmentInfo: { type: Schema.Types.Mixed, default: {} },
