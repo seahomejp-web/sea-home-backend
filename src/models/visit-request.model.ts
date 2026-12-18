@@ -4,6 +4,7 @@ export interface IVisitRequest extends Document {
   apartmentId: mongoose.Types.ObjectId;
   apartmentTitle: string;
   apartmentLocation: string;
+  unitNumber?: string;
   userId: mongoose.Types.ObjectId;
   userName: string;
   userEmail: string;
@@ -22,6 +23,7 @@ const VisitRequestSchema = new Schema<IVisitRequest>({
   apartmentId: { type: Schema.Types.ObjectId, ref: 'Apartment', required: true },
   apartmentTitle: { type: String, required: true },
   apartmentLocation: { type: String, required: true },
+  unitNumber: { type: String, trim: true },
   userId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
   userName: { type: String, required: true },
   userEmail: { type: String, required: true },
