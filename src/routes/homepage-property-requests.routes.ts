@@ -23,10 +23,12 @@ router.post('/', createHomepagePropertyRequest);
 router.get('/user', authMiddleware, getUserHomepagePropertyRequests);
 router.delete('/user/:id', authMiddleware, deleteUserHomepagePropertyRequest);
 
-// Company routes - View all active property requests and ignore/restore individually
+// Company routes - View all active property requests, ignore/restore, accept, update, and delete
 router.get('/company', authMiddleware, requireRole(['company', 'admin', 'agent']), getCompanyHomepagePropertyRequests);
 router.patch('/company/:id/ignore', authMiddleware, requireRole(['company', 'admin', 'agent']), toggleIgnoreHomepagePropertyRequest);
 router.patch('/company/:id/accept', authMiddleware, requireRole(['company', 'admin', 'agent']), acceptCompanyHomepagePropertyRequest);
+router.put('/company/:id', authMiddleware, requireRole(['company', 'admin', 'agent']), updateHomepagePropertyRequest);
+router.delete('/company/:id', authMiddleware, requireRole(['company', 'admin', 'agent']), deleteHomepagePropertyRequest);
 
 // Protected routes - Admin only
 router.use(authMiddleware);

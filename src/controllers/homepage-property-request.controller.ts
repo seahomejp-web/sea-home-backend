@@ -18,6 +18,7 @@ export const createHomepagePropertyRequest = async (req: AuthedRequest, res: Res
   try {
     
     const {
+      targetUserId,
       customerId,
       customerUserId,
       customerName,
@@ -66,8 +67,22 @@ export const createHomepagePropertyRequest = async (req: AuthedRequest, res: Res
       });
     }
 
-    // Resolve authenticated user ID if available
-    let resolvedCustomerId = customerId || '';
+    // Resolve authenticated user ID if available (or targetUserId when created by company/admin)
+    let resolvedCustomerId = targetUserId || customerId || '';
+    let resolvedCustomerUserId = targetUserId || customerUserId || '';
+    let resolvedCustomerName = customerName || '';
+    let resolvedCustomerEmail = customerEmail || '';
+
+    if (targetUserId) {
+      const targetUser: any = await User.findById(targetUserId).select('_id name email').lean().catch(() => null);
+      if (targetUser) {
+        resolvedCustomerId = String(targetUser._id);
+        resolvedCustomerUserId = String(targetUser._id);
+        if (!resolvedCustomerName) resolvedCustomerName = targetUser.name || '';
+        if (!resolvedCustomerEmail) resolvedCustomerEmail = targetUser.email || '';
+      }
+    }
+
     const authHeaderForUser = req.headers.authorization;
     if (authHeaderForUser && authHeaderForUser.startsWith('Bearer ')) {
       try {
@@ -84,8 +99,9 @@ export const createHomepagePropertyRequest = async (req: AuthedRequest, res: Res
     // Create the property request
     const requestData: any = {
       customerId: resolvedCustomerId || 'anonymous',
-      customerName: customerName || 'Anonymous User',
-      customerEmail: customerEmail || 'anonymous@seahome.net',
+      ...(resolvedCustomerUserId ? { customerUserId: resolvedCustomerUserId } : {}),
+      customerName: resolvedCustomerName || 'Anonymous User',
+      customerEmail: resolvedCustomerEmail || 'anonymous@seahome.net',
       requestDate: new Date(),
       rentBudget: String(rentBudget).trim(),
       initialCost: String(initialCost).trim(),
@@ -604,18 +620,31 @@ export const getHomepagePropertyRequestById = async (req: AuthedRequest, res: Re
   }
 };
 
-// Update homepage property request (Admin only)
+// Update homepage property request (Company / Admin / Agent)
 export const updateHomepagePropertyRequest = async (req: AuthedRequest, res: Response) => {
   try {
     const { id } = req.params;
-    const updateData = req.body;
+    const updateData = { ...req.body };
 
-    // Don't allow updating certain fields
-    delete updateData.customerId;
-    delete updateData.customerName;
-    delete updateData.customerEmail;
+    // Don't allow overwriting immutable metadata
+    delete updateData._id;
     delete updateData.requestDate;
     delete updateData.source;
+
+    // Allow updating customerName when editing on behalf of user, but keep customerId / customerEmail intact unless explicitly reassigned via targetUserId
+    if (updateData.targetUserId) {
+      const targetUser: any = await User.findById(updateData.targetUserId).select('_id name email').lean().catch(() => null);
+      if (targetUser) {
+        updateData.customerId = String(targetUser._id);
+        updateData.customerUserId = String(targetUser._id);
+        if (!updateData.customerName) updateData.customerName = targetUser.name;
+        updateData.customerEmail = targetUser.email;
+      }
+      delete updateData.targetUserId;
+    } else {
+      delete updateData.customerId;
+      delete updateData.customerEmail;
+    }
 
     const propertyRequest = await HomepagePropertyRequest.findByIdAndUpdate(
       id,

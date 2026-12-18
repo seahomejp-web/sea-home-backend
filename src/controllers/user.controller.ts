@@ -563,3 +563,40 @@ export const updateUser = async (req: Request, res: Response) => {
     });
   }
 };
+
+// Search registered customer (role: 'user') accounts for Company / Admin / Agent workflows
+export const searchCustomers = async (req: Request, res: Response) => {
+  try {
+    const requester = (req as any).user;
+    if (!requester || !['company', 'admin', 'agent'].includes(String(requester.role || ''))) {
+      return res.status(403).json({ success: false, message: 'Company, agent, or admin access required' });
+    }
+
+    const q = String(req.query.q || '').trim();
+    const filter: any = {
+      role: 'user',
+      deletedAt: null,
+    };
+
+    if (q) {
+      const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const regex = new RegExp(escaped, 'i');
+      filter.$or = [
+        { name: regex },
+        { email: regex },
+        { phone: regex },
+      ];
+    }
+
+    const users = await User.find(filter)
+      .select('_id name email phone avatar profilePicture photo country')
+      .sort({ createdAt: -1 })
+      .limit(50)
+      .lean();
+
+    return res.json({ success: true, data: users });
+  } catch (error: any) {
+    console.error('❌ searchCustomers error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to search users' });
+  }
+};

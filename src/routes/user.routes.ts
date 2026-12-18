@@ -1,11 +1,12 @@
 import { Router } from 'express';
-import { softDeleteUser, getUsers, getUserProfile, updateOwnUserProfile, getAgents, generateSeaHomeCredentials, changeSeaHomeEmail, checkSeahomeEmailAvailability, findUserBySeahomeEmail, searchUsersByEmail, updateUser, changePassword, uploadUserAvatar } from '../controllers/user.controller';
+import { softDeleteUser, getUsers, getUserProfile, updateOwnUserProfile, getAgents, generateSeaHomeCredentials, changeSeaHomeEmail, checkSeahomeEmailAvailability, findUserBySeahomeEmail, searchUsersByEmail, updateUser, changePassword, uploadUserAvatar, searchCustomers } from '../controllers/user.controller';
 import { authMiddleware, isAdmin, isAdminOrAgent } from '../middleware/auth';
 import { uploadSingle } from '../utils/upload';
 
 const router = Router();
 
 router.get('/', authMiddleware, isAdminOrAgent, getUsers);
+router.get('/customers', authMiddleware, searchCustomers);
 router.get('/profile', authMiddleware, getUserProfile);
 router.put('/profile', authMiddleware, updateOwnUserProfile);
 router.post('/change-password', authMiddleware, changePassword);
