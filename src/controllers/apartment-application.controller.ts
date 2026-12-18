@@ -35,6 +35,35 @@ export const createApartmentApplication = async (req: Request, res: Response) =>
       return res.status(400).json({ success: false, message: 'Property ID is required.' });
     }
 
+    // Validate required core personal & emergency contact fields
+    const pInfo = personalInfo || {};
+    const ecLocal = emergencyContactJapan || {};
+    const ecHome = emergencyContactHomeCountry || {};
+    const requiredChecks: Array<[string, any]> = [
+      ['First Name', pInfo.firstName],
+      ['Last Name', pInfo.lastName],
+      ['Date of Birth', pInfo.dateOfBirth],
+      ['Marital Status', pInfo.maritalStatus],
+      ['Email Address', pInfo.email],
+      ['Phone Number', pInfo.phone],
+      ['Current Address', pInfo.currentAddress],
+      ['Local Emergency Contact Name', ecLocal.name],
+      ['Local Emergency Contact Phone', ecLocal.phone],
+      ['Local Emergency Contact Address', ecLocal.address],
+      ['Home Country Emergency Contact Name', ecHome.name],
+      ['Home Country Emergency Contact Phone', ecHome.phone],
+      ['Home Country Emergency Contact Address', ecHome.address],
+    ];
+    const missingRequired = requiredChecks
+      .filter(([, val]) => val === undefined || val === null || String(val).trim() === '')
+      .map(([label]) => label);
+    if (missingRequired.length > 0) {
+      return res.status(400).json({
+        success: false,
+        message: `Missing required fields: ${missingRequired.join(', ')}`,
+      });
+    }
+
     const apartment = await Apartment.findById(apartmentId);
     if (!apartment || apartment.deletedAt) {
       return res.status(404).json({ success: false, message: 'Apartment not found' });
