@@ -13,21 +13,15 @@ export const createVisitRequest: RequestHandler = async (req, res) => {
   try {
     if (!req.user) return res.status(401).json({ message: 'Unauthorized' });
 
-    const { apartmentId, apartmentTitle, apartmentLocation, unitNumber, country, preferredDate, preferredTime, additionalNotes, targetUserId, userName, userEmail, userPhone } = req.body;
-    const cleanUnit = unitNumber ? String(unitNumber).trim() : '';
-    const isCompanyOrAdmin = req.user.role === 'company' || req.user.role === 'admin';
-    const userId = isCompanyOrAdmin && targetUserId ? String(targetUserId) : req.user.id;
+    const { apartmentId, apartmentTitle, apartmentLocation, country, preferredDate, preferredTime, additionalNotes } = req.body;
+    const userId = req.user.id;
 
     // Validate required fields
-    if (!apartmentId || !preferredDate || !preferredTime) {
+    if (!apartmentId || !apartmentTitle || !apartmentLocation || !preferredDate || !preferredTime) {
       return res.status(400).json({ 
         message: 'Missing required fields',
-        required: ['apartmentId', 'preferredDate', 'preferredTime']
+        required: ['apartmentId', 'apartmentTitle', 'apartmentLocation', 'preferredDate', 'preferredTime']
       });
-    }
-
-    if (isCompanyOrAdmin && !targetUserId) {
-      return res.status(400).json({ message: 'Please select a user for this visit request.' });
     }
 
     // Get user details
@@ -42,46 +36,28 @@ export const createVisitRequest: RequestHandler = async (req, res) => {
       return res.status(404).json({ message: 'Apartment not found' });
     }
 
-    if (req.user.role === 'company') {
-      const aptCompanyId = String((apartment.company as any)?._id || apartment.company || '');
-      if (aptCompanyId !== String(req.user.id)) {
-        return res.status(403).json({ message: 'You can only create visit requests for your own listed properties.' });
-      }
-    }
-
-    // Prevent duplicate active visit request by the same user for the same property/room until cancelled
-    const dupVisitFilter: any = {
+    // Prevent duplicate active visit request by the same user for the same property until cancelled
+    const existingActiveVisit = await VisitRequest.findOne({
       userId: user._id,
       apartmentId: apartment._id,
       deletedAt: null,
       status: { $ne: 'cancelled' },
-    };
-    if (cleanUnit) {
-      dupVisitFilter.unitNumber = cleanUnit;
-    }
-    const existingActiveVisit = await VisitRequest.findOne(dupVisitFilter).lean();
+    }).lean();
     if (existingActiveVisit) {
       return res.status(400).json({
-        message: isCompanyOrAdmin
-          ? (cleanUnit
-              ? `This user already has an active visit request for Room ${cleanUnit} of this property.`
-              : 'This user already has an active visit request for this property.')
-          : (cleanUnit
-              ? `You have already requested a visit for Room ${cleanUnit} of this property. You can request again only after it is cancelled.`
-              : 'You have already requested a visit for this property. You can request again only after it is cancelled.'),
+        message: 'You have already requested a visit for this property. You can request again only after it is cancelled.',
       });
     }
 
     // Create visit request
     const visitRequest = await VisitRequest.create({
       apartmentId: apartment._id,
-      apartmentTitle: apartmentTitle || apartment.title || 'Property',
-      apartmentLocation: apartmentLocation || apartment.location || (apartment as any).propertyAddress || 'Location not specified',
-      ...(cleanUnit ? { unitNumber: cleanUnit } : {}),
+      apartmentTitle,
+      apartmentLocation,
       userId: user._id,
-      userName: userName || user.name,
-      userEmail: userEmail || user.email,
-      userPhone: userPhone || user.phone || 'N/A',
+      userName: user.name,
+      userEmail: user.email,
+      userPhone: user.phone || 'N/A',
       country: country || '',
       preferredDate,
       preferredTime,

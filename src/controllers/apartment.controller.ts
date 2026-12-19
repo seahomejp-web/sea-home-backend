@@ -220,10 +220,6 @@ import User from '../models/user.model';
 import Company from '../models/company.model';
 import { getSocketIO } from '../utils/socket';
 import { uploadToLocal } from '../utils/uploadToLocal';
-import {
-  enqueuePropertyPublishedJob,
-  dispatchPropertyPublishedAutomation,
-} from '../services/n8nPropertyAutomation.service';
 
 export interface ApartmentRequest extends Request {
   files: Express.Multer.File[];
@@ -790,14 +786,6 @@ export const createApartment = async (req: ApartmentRequest, res: Response) => {
 
     const apartment = await Apartment.create(apartmentData);
 
-    // Persist durable 'pending' outbox record before non-blocking background dispatch
-    if (apartment.status === 'active' && !apartment.deletedAt) {
-      await enqueuePropertyPublishedJob(apartment).catch(() => {});
-      void dispatchPropertyPublishedAutomation(apartment).catch((err) => {
-        console.error('⚠️ [n8nAutomation] Background dispatch error on createApartment:', err?.message || err);
-      });
-    }
-
     getSocketIO().emit('notification', {
       type: 'apartment_created',
       by: user.role,
@@ -1149,17 +1137,9 @@ export const updateApartment = async (req: ApartmentRequest, res: Response) => {
       }
     }
 
-    // Update fields (capture previous status so ordinary edits on active properties never re-publish)
-    const previousStatus = apartment.status;
+    // Update fields
     Object.assign(apartment, updatedData);
     await apartment.save();
-
-    if (previousStatus !== 'active' && apartment.status === 'active' && !apartment.deletedAt) {
-      await enqueuePropertyPublishedJob(apartment).catch(() => {});
-      void dispatchPropertyPublishedAutomation(apartment).catch((err) => {
-        console.error('⚠️ [n8nAutomation] Background dispatch error on updateApartment:', err?.message || err);
-      });
-    }
 
     await logActivity({
       actorId: (req.user as any)?.id || (req.user as any)?._id,

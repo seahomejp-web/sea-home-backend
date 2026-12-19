@@ -4,7 +4,6 @@ import { Server } from 'socket.io';
 import { setSocketIO } from './utils/socket';
 import config from './config/environment.config';
 import mongoose from 'mongoose';
-import { recoverPendingPublications } from './services/n8nPropertyAutomation.service';
 
 // Log unhandled errors
 process.on('unhandledRejection', (reason: any) => {
@@ -84,16 +83,8 @@ const host: string = '0.0.0.0';
 
 server.listen(port, host, () => {
 
-  // Resume any durable 'pending' n8n publication jobs after a Railway restart
-  const runRecovery = () => {
-    void recoverPendingPublications().catch((err) => {
-      console.error('⚠️ [n8nAutomation] Startup recovery error:', err?.message || err);
-    });
-  };
-  if (mongoose.connection.readyState === 1) {
-    runRecovery();
+  if (process.env.RENDER) {
   } else {
-    mongoose.connection.once('open', runRecovery);
   }
 });
 
