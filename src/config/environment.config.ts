@@ -33,6 +33,12 @@ export interface EnvironmentConfig {
   AZURE_COSMOS_DB_CONNECTION_STRING?: string;
   GOOGLE_SHEETS_WEBHOOK_URL?: string;
   GOOGLE_SHEETS_WEBHOOK_SECRET?: string;
+  N8N_PROPERTY_WEBHOOK_URL?: string;
+  N8N_WEBHOOK_SECRET?: string;
+  N8N_AUTOMATION_ENABLED: boolean;
+  N8N_DRY_RUN: boolean;
+  N8N_REQUEST_TIMEOUT_MS: number;
+  PUBLIC_FRONTEND_URL: string;
 }
 
 const isHostedEnvironment = Boolean(process.env.RENDER);
@@ -162,6 +168,17 @@ const config: EnvironmentConfig = {
     (rawMongoURI?.includes('cosmos.azure.com') ? rawMongoURI : undefined),
   GOOGLE_SHEETS_WEBHOOK_URL: process.env.GOOGLE_SHEETS_WEBHOOK_URL,
   GOOGLE_SHEETS_WEBHOOK_SECRET: process.env.GOOGLE_SHEETS_WEBHOOK_SECRET,
+  N8N_PROPERTY_WEBHOOK_URL: process.env.N8N_PROPERTY_WEBHOOK_URL?.trim() || undefined,
+  N8N_WEBHOOK_SECRET: process.env.N8N_WEBHOOK_SECRET?.trim() || undefined,
+  N8N_AUTOMATION_ENABLED: String(process.env.N8N_AUTOMATION_ENABLED || 'false').toLowerCase() === 'true',
+  N8N_DRY_RUN: String(process.env.N8N_DRY_RUN ?? 'true').toLowerCase() !== 'false',
+  N8N_REQUEST_TIMEOUT_MS: (() => {
+    const parsed = parseInt(process.env.N8N_REQUEST_TIMEOUT_MS || '10000', 10);
+    return Number.isFinite(parsed) && parsed >= 1000 ? parsed : 10000;
+  })(),
+  PUBLIC_FRONTEND_URL:
+    normalizeOrigin(process.env.PUBLIC_FRONTEND_URL) ||
+    (frontendUrl.startsWith('https://') ? frontendUrl : 'https://www.seahomenet.com'),
 };
 
 const finalConfig: EnvironmentConfig = config;
