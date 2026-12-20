@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { buildActorAttribution, getEffectiveCompanyId } from '../middleware/auth';
+import { checkSubAgentResourceAccess } from '../utils/subAgentPermission';
 import mongoose, { Types } from 'mongoose';
 import jwt from 'jsonwebtoken';
 import HomepagePropertyRequest from '../models/homepage-property-request.model';
@@ -444,6 +445,18 @@ export const toggleIgnoreHomepagePropertyRequest = async (req: AuthedRequest, re
     if (!request) {
       return res.status(404).json({ success: false, message: 'Property request not found' });
     }
+    if ((req.user as any)?.role === 'company_agent') {
+      const permCheck = await checkSubAgentResourceAccess({
+        user: req.user,
+        resourceType: 'property_request',
+        resourceId: String(request._id),
+        ownerUserIds: [(request as any).submittedBy?.userId],
+        requiredAction: 'approve',
+      });
+      if (!permCheck.allowed) {
+        return res.status(403).json({ success: false, code: 'PERMISSION_REQUIRED', message: permCheck.message });
+      }
+    }
 
     const shouldIgnore = req.body?.ignore !== undefined ? Boolean(req.body.ignore) : !(request.ignoredBy || []).includes(companyUserId);
 
@@ -495,6 +508,18 @@ export const acceptCompanyHomepagePropertyRequest = async (req: AuthedRequest, r
     const request = await HomepagePropertyRequest.findById(id);
     if (!request) {
       return res.status(404).json({ success: false, message: 'Property request not found' });
+    }
+    if ((req.user as any)?.role === 'company_agent') {
+      const permCheck = await checkSubAgentResourceAccess({
+        user: req.user,
+        resourceType: 'property_request',
+        resourceId: String(request._id),
+        ownerUserIds: [(request as any).submittedBy?.userId],
+        requiredAction: 'approve',
+      });
+      if (!permCheck.allowed) {
+        return res.status(403).json({ success: false, code: 'PERMISSION_REQUIRED', message: permCheck.message });
+      }
     }
 
     const companyUser = await User.findById(companyUserId).select('name email').lean();
@@ -638,6 +663,22 @@ export const updateHomepagePropertyRequest = async (req: AuthedRequest, res: Res
     delete updateData.requestDate;
     delete updateData.source;
 
+    if ((req as any).user?.role === 'company_agent') {
+      const existingReq: any = await HomepagePropertyRequest.findById(id).select('submittedBy').lean();
+      if (existingReq) {
+        const permCheck = await checkSubAgentResourceAccess({
+          user: (req as any).user,
+          resourceType: 'property_request',
+          resourceId: String(id),
+          ownerUserIds: [existingReq.submittedBy?.userId],
+          requiredAction: 'edit',
+        });
+        if (!permCheck.allowed) {
+          return res.status(403).json({ success: false, code: 'PERMISSION_REQUIRED', message: permCheck.message });
+        }
+      }
+    }
+
     // Allow updating customerName when editing on behalf of user, but keep customerId / customerEmail intact unless explicitly reassigned via targetUserId
     if (updateData.targetUserId) {
       const targetUser: any = await User.findById(updateData.targetUserId).select('_id name email').lean().catch(() => null);
@@ -749,6 +790,22 @@ export const deleteUserHomepagePropertyRequest = async (req: AuthedRequest, res:
 export const deleteHomepagePropertyRequest = async (req: AuthedRequest, res: Response) => {
   try {
     const { id } = req.params;
+
+    if ((req as any).user?.role === 'company_agent') {
+      const existingReq: any = await HomepagePropertyRequest.findById(id).select('submittedBy').lean();
+      if (existingReq) {
+        const permCheck = await checkSubAgentResourceAccess({
+          user: (req as any).user,
+          resourceType: 'property_request',
+          resourceId: String(id),
+          ownerUserIds: [existingReq.submittedBy?.userId],
+          requiredAction: 'delete',
+        });
+        if (!permCheck.allowed) {
+          return res.status(403).json({ success: false, code: 'PERMISSION_REQUIRED', message: permCheck.message });
+        }
+      }
+    }
 
     const propertyRequest = await HomepagePropertyRequest.findByIdAndDelete(id);
 

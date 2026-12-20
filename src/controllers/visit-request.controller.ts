@@ -5,6 +5,7 @@ import Apartment from '../models/apartment.model';
 import User from '../models/user.model';
 import { getSocketIO } from '../utils/socket';
 import { getEffectiveCompanyId, buildActorAttribution } from '../middleware/auth';
+import { checkSubAgentResourceAccess } from '../utils/subAgentPermission';
 
 /**
  * USER: create a visit request for a selected apartment
@@ -165,7 +166,7 @@ export const getMyVisitRequests: RequestHandler = async (req, res) => {
     const [apartments, companyUsers] = await Promise.all([
       aptIds.length > 0
         ? Apartment.find({ _id: { $in: aptIds } })
-            .select('title location propertyAddress images rent currency listingPurpose layout area propertyType contactEmail contactPhone description')
+            .select('title location propertyAddress images rent currency listingPurpose layout area propertyType contactEmail contactPhone description submittedBy')
             .lean()
         : Promise.resolve([]),
       companyIds.length > 0
@@ -214,7 +215,7 @@ export const getCompanyVisitRequests: RequestHandler = async (req, res) => {
       userIds.length > 0 ? User.find({ _id: { $in: userIds } }).select('avatar profilePicture photo').lean() : Promise.resolve([]),
       aptIds.length > 0
         ? Apartment.find({ _id: { $in: aptIds } })
-            .select('title location propertyAddress images rent currency listingPurpose layout area propertyType contactEmail contactPhone description')
+            .select('title location propertyAddress images rent currency listingPurpose layout area propertyType contactEmail contactPhone description submittedBy')
             .lean()
         : Promise.resolve([]),
     ]);
@@ -288,6 +289,19 @@ export const confirmVisitRequest: RequestHandler = async (req, res) => {
       if (visitRequest.companyId?.toString() !== getEffectiveCompanyId(req.user)) {
         return res.status(403).json({ message: 'Not authorized to confirm this visit request' });
       }
+      if (req.user.role === 'company_agent') {
+        const apt: any = await Apartment.findById(visitRequest.apartmentId).select('submittedBy').lean();
+        const permCheck = await checkSubAgentResourceAccess({
+          user: req.user,
+          resourceType: 'visit_request',
+          resourceId: String(visitRequest._id),
+          ownerUserIds: [(visitRequest as any).submittedBy?.userId, apt?.submittedBy?.userId],
+          requiredAction: 'approve',
+        });
+        if (!permCheck.allowed) {
+          return res.status(403).json({ success: false, code: 'PERMISSION_REQUIRED', message: permCheck.message });
+        }
+      }
     }
 
     visitRequest.status = 'confirmed';
@@ -330,6 +344,19 @@ export const cancelVisitRequest: RequestHandler = async (req, res) => {
       if (visitRequest.companyId?.toString() !== getEffectiveCompanyId(req.user)) {
         return res.status(403).json({ message: 'Not authorized to cancel this visit request' });
       }
+      if (req.user.role === 'company_agent') {
+        const apt: any = await Apartment.findById(visitRequest.apartmentId).select('submittedBy').lean();
+        const permCheck = await checkSubAgentResourceAccess({
+          user: req.user,
+          resourceType: 'visit_request',
+          resourceId: String(visitRequest._id),
+          ownerUserIds: [(visitRequest as any).submittedBy?.userId, apt?.submittedBy?.userId],
+          requiredAction: 'approve',
+        });
+        if (!permCheck.allowed) {
+          return res.status(403).json({ success: false, code: 'PERMISSION_REQUIRED', message: permCheck.message });
+        }
+      }
     }
 
     visitRequest.status = 'cancelled';
@@ -371,6 +398,19 @@ export const completeVisitRequest: RequestHandler = async (req, res) => {
     if (req.user.role === 'company' || req.user.role === 'company_agent') {
       if (visitRequest.companyId?.toString() !== getEffectiveCompanyId(req.user)) {
         return res.status(403).json({ message: 'Not authorized to complete this visit request' });
+      }
+      if (req.user.role === 'company_agent') {
+        const apt: any = await Apartment.findById(visitRequest.apartmentId).select('submittedBy').lean();
+        const permCheck = await checkSubAgentResourceAccess({
+          user: req.user,
+          resourceType: 'visit_request',
+          resourceId: String(visitRequest._id),
+          ownerUserIds: [(visitRequest as any).submittedBy?.userId, apt?.submittedBy?.userId],
+          requiredAction: 'approve',
+        });
+        if (!permCheck.allowed) {
+          return res.status(403).json({ success: false, code: 'PERMISSION_REQUIRED', message: permCheck.message });
+        }
       }
     }
 
@@ -419,6 +459,19 @@ export const updateVisitRequestStatus: RequestHandler = async (req, res) => {
     if (req.user.role === 'company' || req.user.role === 'company_agent') {
       if (visitRequest.companyId?.toString() !== getEffectiveCompanyId(req.user)) {
         return res.status(403).json({ message: 'Not authorized to update this visit request' });
+      }
+      if (req.user.role === 'company_agent') {
+        const apt: any = await Apartment.findById(visitRequest.apartmentId).select('submittedBy').lean();
+        const permCheck = await checkSubAgentResourceAccess({
+          user: req.user,
+          resourceType: 'visit_request',
+          resourceId: String(visitRequest._id),
+          ownerUserIds: [(visitRequest as any).submittedBy?.userId, apt?.submittedBy?.userId],
+          requiredAction: 'approve',
+        });
+        if (!permCheck.allowed) {
+          return res.status(403).json({ success: false, code: 'PERMISSION_REQUIRED', message: permCheck.message });
+        }
       }
     }
 
@@ -474,6 +527,19 @@ export const updateVisitRequest: RequestHandler = async (req, res) => {
     const isAdmin = req.user.role === 'admin';
     if (!isOwnerUser && !isOwnerCompany && !isAdmin) {
       return res.status(403).json({ message: 'Not authorized to update this visit request' });
+    }
+    if (req.user.role === 'company_agent') {
+      const apt: any = await Apartment.findById(visitRequest.apartmentId).select('submittedBy').lean();
+      const permCheck = await checkSubAgentResourceAccess({
+        user: req.user,
+        resourceType: 'visit_request',
+        resourceId: String(visitRequest._id),
+        ownerUserIds: [(visitRequest as any).submittedBy?.userId, apt?.submittedBy?.userId],
+        requiredAction: 'edit',
+      });
+      if (!permCheck.allowed) {
+        return res.status(403).json({ success: false, code: 'PERMISSION_REQUIRED', message: permCheck.message });
+      }
     }
 
     const updateData: Partial<Pick<
@@ -641,6 +707,19 @@ export const deleteVisitRequest: RequestHandler = async (req, res) => {
       const isOwnerCompany = (req.user.role === 'company' || req.user.role === 'company_agent') && String(visitRequest.companyId) === getEffectiveCompanyId(req.user);
       if (!isOwnerUser && !isOwnerCompany) {
         return res.status(403).json({ message: 'Not authorized to delete this visit request' });
+      }
+      if (req.user.role === 'company_agent') {
+        const apt: any = await Apartment.findById(visitRequest.apartmentId).select('submittedBy').lean();
+        const permCheck = await checkSubAgentResourceAccess({
+          user: req.user,
+          resourceType: 'visit_request',
+          resourceId: String(visitRequest._id),
+          ownerUserIds: [(visitRequest as any).submittedBy?.userId, apt?.submittedBy?.userId],
+          requiredAction: 'delete',
+        });
+        if (!permCheck.allowed) {
+          return res.status(403).json({ success: false, code: 'PERMISSION_REQUIRED', message: permCheck.message });
+        }
       }
     }
 

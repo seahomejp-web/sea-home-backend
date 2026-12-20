@@ -1,5 +1,5 @@
 import express from 'express';
-import { authMiddleware, requireCompanyPermission } from '../middleware/auth';
+import { authMiddleware } from '../middleware/auth';
 import {
   createPermissionRequest,
   getCompanyPermissionRequests,
@@ -9,9 +9,9 @@ import {
 
 const router = express.Router();
 
-router.get('/', authMiddleware, requireCompanyPermission('properties'), getCompanyPermissionRequests);
-router.post('/', authMiddleware, requireCompanyPermission('properties'), createPermissionRequest);
-router.patch('/:id/decide', authMiddleware, requireCompanyPermission('properties'), decidePermissionRequest);
-router.delete('/:id', authMiddleware, requireCompanyPermission('properties'), deletePermissionRequest);
+router.get('/', authMiddleware, getCompanyPermissionRequests);
+router.post('/', authMiddleware, createPermissionRequest);
+router.patch('/:id/decide', authMiddleware, decidePermissionRequest);
+router.delete('/:id', authMiddleware, deletePermissionRequest);
 
 export default router;

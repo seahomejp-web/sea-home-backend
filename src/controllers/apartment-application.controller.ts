@@ -6,6 +6,7 @@ import Company from '../models/company.model';
 import Notification from '../models/notification.model';
 import { logActivity } from '../utils/activityLogger';
 import { getEffectiveCompanyId, buildActorAttribution } from '../middleware/auth';
+import { checkSubAgentResourceAccess } from '../utils/subAgentPermission';
 
 const resolveCompanyContact = async (apartment: any) => {
   const companyUserId = apartment?.company?._id || apartment?.company;
@@ -343,7 +344,7 @@ export const getCompanyApartmentApplications = async (req: Request, res: Respons
       apartment: { $in: apartmentIds },
       status: { $ne: 'withdrawn' }
     })
-      .populate('apartment', 'title location rent currency billingPeriod listingPurpose layout area images propertyAddress contactEmail contactPhone units')
+      .populate('apartment', 'title location rent currency billingPeriod listingPurpose layout area images propertyAddress contactEmail contactPhone units submittedBy')
       .populate({
         path: 'apartment',
         populate: {
@@ -403,7 +404,7 @@ export const updateApartmentApplicationStatus = async (req: Request, res: Respon
       return res.status(403).json({ success: false, message: 'Company or admin access required' });
     }
 
-    const existingApplication = await ApartmentApplication.findById(id).populate('apartment', 'company');
+    const existingApplication = await ApartmentApplication.findById(id).populate('apartment', 'company submittedBy');
     if (!existingApplication) {
       return res.status(404).json({ success: false, message: 'Application not found' });
     }
@@ -417,6 +418,16 @@ export const updateApartmentApplicationStatus = async (req: Request, res: Respon
       );
       if (apartmentCompanyId !== requesterId) {
         return res.status(403).json({ success: false, message: 'Access denied' });
+      }
+      const permCheck = await checkSubAgentResourceAccess({
+        user: requester,
+        resourceType: 'application',
+        resourceId: String(existingApplication._id),
+        ownerUserIds: [(existingApplication as any).submittedBy?.userId, (existingApplication.apartment as any)?.submittedBy?.userId],
+        requiredAction: 'approve',
+      });
+      if (!permCheck.allowed) {
+        return res.status(403).json({ success: false, code: 'PERMISSION_REQUIRED', message: permCheck.message });
       }
     }
 
@@ -495,7 +506,7 @@ export const updateApartmentApplicationTracking = async (req: Request, res: Resp
     }
 
     const { id } = req.params;
-    const existingApp = await ApartmentApplication.findById(id).populate('apartment', 'company');
+    const existingApp = await ApartmentApplication.findById(id).populate('apartment', 'company submittedBy');
     if (!existingApp) {
       return res.status(404).json({ success: false, message: 'Application not found' });
     }
@@ -517,6 +528,16 @@ export const updateApartmentApplicationTracking = async (req: Request, res: Resp
       }
       if (!ownsApartment) {
         return res.status(403).json({ success: false, message: 'You can only update tracking for your own properties.' });
+      }
+      const permCheck = await checkSubAgentResourceAccess({
+        user,
+        resourceType: 'application',
+        resourceId: String(existingApp._id),
+        ownerUserIds: [(existingApp as any).submittedBy?.userId, (existingApp.apartment as any)?.submittedBy?.userId],
+        requiredAction: 'edit',
+      });
+      if (!permCheck.allowed) {
+        return res.status(403).json({ success: false, code: 'PERMISSION_REQUIRED', message: permCheck.message });
       }
     }
 
@@ -715,6 +736,18 @@ export const updateApartmentApplication = async (req: Request, res: Response) =>
     if (!canEdit) {
       return res.status(403).json({ success: false, message: 'Access denied' });
     }
+    if (reqUser?.role === 'company_agent') {
+      const permCheck = await checkSubAgentResourceAccess({
+        user: reqUser,
+        resourceType: 'application',
+        resourceId: String(existing._id),
+        ownerUserIds: [(existing as any).submittedBy?.userId, apt?.submittedBy?.userId],
+        requiredAction: 'edit',
+      });
+      if (!permCheck.allowed) {
+        return res.status(403).json({ success: false, code: 'PERMISSION_REQUIRED', message: permCheck.message });
+      }
+    }
 
     const {
       unitNumber,
@@ -764,7 +797,7 @@ export const updateApartmentApplication = async (req: Request, res: Response) =>
       { $set: updatePayload },
       { new: true, runValidators: true }
     )
-      .populate('apartment', 'title location rent currency billingPeriod listingPurpose layout area images propertyAddress contactEmail contactPhone units')
+      .populate('apartment', 'title location rent currency billingPeriod listingPurpose layout area images propertyAddress contactEmail contactPhone units submittedBy')
       .populate('user', 'name email phone avatar profilePicture photo');
 
     await logActivity({
@@ -797,7 +830,7 @@ export const deleteApartmentApplication = async (req: Request, res: Response) =>
     }
 
     const { id } = req.params;
-    const existing = await ApartmentApplication.findById(id).populate('apartment', 'company title');
+    const existing = await ApartmentApplication.findById(id).populate('apartment', 'company title submittedBy');
     if (!existing) {
       return res.status(404).json({ success: false, message: 'Application not found' });
     }
@@ -806,6 +839,18 @@ export const deleteApartmentApplication = async (req: Request, res: Response) =>
     const aptCompanyId = String(apt?.company?._id || apt?.company || '');
     if ((reqUser.role === 'company' || reqUser.role === 'company_agent') && aptCompanyId !== getEffectiveCompanyId(reqUser)) {
       return res.status(403).json({ success: false, message: 'You can only delete applications for your own properties.' });
+    }
+    if (reqUser.role === 'company_agent') {
+      const permCheck = await checkSubAgentResourceAccess({
+        user: reqUser,
+        resourceType: 'application',
+        resourceId: String(existing._id),
+        ownerUserIds: [(existing as any).submittedBy?.userId, apt?.submittedBy?.userId],
+        requiredAction: 'delete',
+      });
+      if (!permCheck.allowed) {
+        return res.status(403).json({ success: false, code: 'PERMISSION_REQUIRED', message: permCheck.message });
+      }
     }
 
     await ApartmentApplication.findByIdAndDelete(id);
