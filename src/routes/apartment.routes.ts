@@ -15,7 +15,7 @@ import {
   getApartmentCount,
   uploadApartmentImages
 } from '../controllers/apartment.controller';
-import { authMiddleware, isAdmin } from '../middleware/auth';
+import { authMiddleware, isAdmin, requireCompanyPermission } from '../middleware/auth';
 import { upload } from '../utils/upload';
 
 const router = Router();
@@ -35,7 +35,7 @@ router.get('/my-lent', authMiddleware, getMyLentApartments);
 router.get('/:id', getApartmentById);
 
 // Protected - with error handling for file uploads
-router.post('/', authMiddleware, (req, res, next) => {
+router.post('/', authMiddleware, requireCompanyPermission('properties'), (req, res, next) => {
   upload.array('images', 5)(req, res, (err: any) => {
     if (err) {
       console.error('❌ File upload error:', err);
@@ -88,7 +88,7 @@ router.post('/:id/upload-images', authMiddleware, (req, res, next) => {
   });
 }, uploadApartmentImages as RequestHandler);
 
-router.put('/:id', authMiddleware, (req, res, next) => {
+router.put('/:id', authMiddleware, requireCompanyPermission('properties'), (req, res, next) => {
   if (req.is('multipart/form-data')) {
     return upload.array('images', 5)(req, res, (err: any) => {
       if (err) {
@@ -100,7 +100,7 @@ router.put('/:id', authMiddleware, (req, res, next) => {
   next();
 }, updateApartment as RequestHandler);
 router.put('/:id/reject', authMiddleware, rejectApartment);
-router.delete('/:id', authMiddleware, softDeleteApartment);
+router.delete('/:id', authMiddleware, requireCompanyPermission('properties'), softDeleteApartment);
 router.patch('/:id/feature', authMiddleware, markAsFeatured);
 
 // Admin routes

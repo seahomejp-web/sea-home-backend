@@ -202,19 +202,53 @@ export const getAgents = async (_req: Request, res: Response) => {
       role: { $in: ['agent', 'company'] }, 
       deletedAt: null 
     })
-      .select('_id name email phone address role avatar bio specializations languages rating stats portfolio')
+      .select('_id name email phone address country role avatar bio specializations languages rating stats portfolio')
       .lean()
       .exec();
     
-    // Merge Company logo/address fallback for company users
+    // Merge Company logo/address fallback and active company sub-agents
     const safeAgents = Array.isArray(agents) ? agents : [];
     const userIds = safeAgents.map((a: any) => a._id);
-    const companies = userIds.length > 0
-      ? await Company.find({ user: { $in: userIds } }).select('user logo address name').lean()
-      : [];
+    const [companies, subAgents] = userIds.length > 0
+      ? await Promise.all([
+          Company.find({ user: { $in: userIds } }).select('user logo address name country').lean(),
+          User.find({
+            role: 'company_agent',
+            parentCompanyId: { $in: userIds },
+            isActive: { $ne: false },
+            deletedAt: null,
+          })
+            .select('_id name email phone address country position bio specializations languages languageSkills avatar parentCompanyId')
+            .sort({ createdAt: -1 })
+            .lean(),
+        ])
+      : [[], []];
+
     const companyByUser = new Map<string, any>();
     companies.forEach((c: any) => {
       if (c?.user) companyByUser.set(String(c.user), c);
+    });
+
+    const subAgentsByCompany = new Map<string, any[]>();
+    (subAgents as any[]).forEach((sa: any) => {
+      const pid = String(sa.parentCompanyId || '');
+      if (!pid) return;
+      const list = subAgentsByCompany.get(pid) || [];
+      list.push({
+        _id: sa._id,
+        name: sa.name,
+        email: sa.email,
+        phone: sa.phone || '',
+        address: sa.address || '',
+        country: sa.country || '',
+        position: sa.position || 'Sub-Agent',
+        bio: sa.bio || '',
+        specializations: Array.isArray(sa.specializations) ? sa.specializations : [],
+        languages: Array.isArray(sa.languages) ? sa.languages : [],
+        languageSkills: Array.isArray(sa.languageSkills) ? sa.languageSkills : [],
+        avatar: sa.avatar || null,
+      });
+      subAgentsByCompany.set(pid, list);
     });
 
     const enrichedAgents = safeAgents.map((a: any) => {
@@ -227,6 +261,8 @@ export const getAgents = async (_req: Request, res: Response) => {
         avatar: resolvedLogo,
         logo: resolvedLogo,
         address: comp?.address || a.address || a.portfolio?.location || '',
+        country: comp?.country || a.country || '',
+        subAgents: subAgentsByCompany.get(String(a._id)) || [],
       };
     });
 
@@ -568,7 +604,7 @@ export const updateUser = async (req: Request, res: Response) => {
 export const searchCustomers = async (req: Request, res: Response) => {
   try {
     const requester = (req as any).user;
-    if (!requester || !['company', 'admin', 'agent'].includes(String(requester.role || ''))) {
+    if (!requester || !['company', 'company_agent', 'admin', 'agent'].includes(String(requester.role || ''))) {
       return res.status(403).json({ success: false, message: 'Company, agent, or admin access required' });
     }
 

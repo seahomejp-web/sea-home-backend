@@ -4,6 +4,7 @@ import { logActivity } from '../utils/activityLogger';
 import Apartment from '../models/apartment.model';
 import User from '../models/user.model';
 import { getSocketIO } from '../utils/socket';
+import { getEffectiveCompanyId } from '../middleware/auth';
 
 /**
  * USER: create a visit request for a selected apartment
@@ -15,7 +16,7 @@ export const createVisitRequest: RequestHandler = async (req, res) => {
 
     const { apartmentId, apartmentTitle, apartmentLocation, unitNumber, country, preferredDate, preferredTime, additionalNotes, targetUserId, userName, userEmail, userPhone } = req.body;
     const cleanUnit = unitNumber ? String(unitNumber).trim() : '';
-    const isCompanyOrAdmin = req.user.role === 'company' || req.user.role === 'admin';
+    const isCompanyOrAdmin = req.user.role === 'company' || req.user.role === 'company_agent' || req.user.role === 'admin';
     const userId = isCompanyOrAdmin && targetUserId ? String(targetUserId) : req.user.id;
 
     // Validate required fields
@@ -42,9 +43,9 @@ export const createVisitRequest: RequestHandler = async (req, res) => {
       return res.status(404).json({ message: 'Apartment not found' });
     }
 
-    if (req.user.role === 'company') {
+    if (req.user.role === 'company' || req.user.role === 'company_agent') {
       const aptCompanyId = String((apartment.company as any)?._id || apartment.company || '');
-      if (aptCompanyId !== String(req.user.id)) {
+      if (aptCompanyId !== getEffectiveCompanyId(req.user)) {
         return res.status(403).json({ message: 'You can only create visit requests for your own listed properties.' });
       }
     }
@@ -195,12 +196,13 @@ export const getMyVisitRequests: RequestHandler = async (req, res) => {
  */
 export const getCompanyVisitRequests: RequestHandler = async (req, res) => {
   try {
-    if (!req.user || req.user.role !== 'company') {
+    if (!req.user || (req.user.role !== 'company' && req.user.role !== 'company_agent')) {
       return res.status(403).json({ message: 'Company access only' });
     }
 
+    const companyOwnerId = getEffectiveCompanyId(req.user);
     const visitRequests = await VisitRequest.find({ 
-      companyId: req.user.id,
+      companyId: companyOwnerId,
       deletedAt: null,
     }).sort({ createdAt: -1 }).lean();
 
@@ -269,7 +271,7 @@ export const getAllVisitRequests: RequestHandler = async (req, res) => {
  */
 export const confirmVisitRequest: RequestHandler = async (req, res) => {
   try {
-    if (!req.user || (req.user.role !== 'company' && req.user.role !== 'admin')) {
+    if (!req.user || (req.user.role !== 'company' && req.user.role !== 'company_agent' && req.user.role !== 'admin')) {
       return res.status(403).json({ message: 'Company or Admin access only' });
     }
 
@@ -280,8 +282,8 @@ export const confirmVisitRequest: RequestHandler = async (req, res) => {
     }
 
     // If company, enforce ownership
-    if (req.user.role === 'company') {
-      if (visitRequest.companyId?.toString() !== req.user.id) {
+    if (req.user.role === 'company' || req.user.role === 'company_agent') {
+      if (visitRequest.companyId?.toString() !== getEffectiveCompanyId(req.user)) {
         return res.status(403).json({ message: 'Not authorized to confirm this visit request' });
       }
     }
@@ -311,7 +313,7 @@ export const confirmVisitRequest: RequestHandler = async (req, res) => {
  */
 export const cancelVisitRequest: RequestHandler = async (req, res) => {
   try {
-    if (!req.user || (req.user.role !== 'company' && req.user.role !== 'admin')) {
+    if (!req.user || (req.user.role !== 'company' && req.user.role !== 'company_agent' && req.user.role !== 'admin')) {
       return res.status(403).json({ message: 'Company or Admin access only' });
     }
 
@@ -322,8 +324,8 @@ export const cancelVisitRequest: RequestHandler = async (req, res) => {
     }
 
     // If company, enforce ownership
-    if (req.user.role === 'company') {
-      if (visitRequest.companyId?.toString() !== req.user.id) {
+    if (req.user.role === 'company' || req.user.role === 'company_agent') {
+      if (visitRequest.companyId?.toString() !== getEffectiveCompanyId(req.user)) {
         return res.status(403).json({ message: 'Not authorized to cancel this visit request' });
       }
     }
@@ -353,7 +355,7 @@ export const cancelVisitRequest: RequestHandler = async (req, res) => {
  */
 export const completeVisitRequest: RequestHandler = async (req, res) => {
   try {
-    if (!req.user || (req.user.role !== 'company' && req.user.role !== 'admin')) {
+    if (!req.user || (req.user.role !== 'company' && req.user.role !== 'company_agent' && req.user.role !== 'admin')) {
       return res.status(403).json({ message: 'Company or Admin access only' });
     }
 
@@ -364,8 +366,8 @@ export const completeVisitRequest: RequestHandler = async (req, res) => {
     }
 
     // If company, enforce ownership
-    if (req.user.role === 'company') {
-      if (visitRequest.companyId?.toString() !== req.user.id) {
+    if (req.user.role === 'company' || req.user.role === 'company_agent') {
+      if (visitRequest.companyId?.toString() !== getEffectiveCompanyId(req.user)) {
         return res.status(403).json({ message: 'Not authorized to complete this visit request' });
       }
     }
@@ -395,7 +397,7 @@ export const completeVisitRequest: RequestHandler = async (req, res) => {
  */
 export const updateVisitRequestStatus: RequestHandler = async (req, res) => {
   try {
-    if (!req.user || (req.user.role !== 'company' && req.user.role !== 'admin')) {
+    if (!req.user || (req.user.role !== 'company' && req.user.role !== 'company_agent' && req.user.role !== 'admin')) {
       return res.status(403).json({ message: 'Company or Admin access only' });
     }
 
@@ -411,9 +413,9 @@ export const updateVisitRequestStatus: RequestHandler = async (req, res) => {
       return res.status(404).json({ message: 'Visit request not found' });
     }
 
-    // If company, enforce ownership
-    if (req.user.role === 'company') {
-      if (visitRequest.companyId?.toString() !== req.user.id) {
+    // If company or company_agent, enforce ownership
+    if (req.user.role === 'company' || req.user.role === 'company_agent') {
+      if (visitRequest.companyId?.toString() !== getEffectiveCompanyId(req.user)) {
         return res.status(403).json({ message: 'Not authorized to update this visit request' });
       }
     }
@@ -464,7 +466,9 @@ export const updateVisitRequest: RequestHandler = async (req, res) => {
     }
 
     const isOwnerUser = String(visitRequest.userId) === String(req.user.id);
-    const isOwnerCompany = req.user.role === 'company' && String(visitRequest.companyId) === String(req.user.id);
+    const isOwnerCompany =
+      (req.user.role === 'company' || req.user.role === 'company_agent') &&
+      String(visitRequest.companyId) === getEffectiveCompanyId(req.user);
     const isAdmin = req.user.role === 'admin';
     if (!isOwnerUser && !isOwnerCompany && !isAdmin) {
       return res.status(403).json({ message: 'Not authorized to update this visit request' });
@@ -632,7 +636,7 @@ export const deleteVisitRequest: RequestHandler = async (req, res) => {
     // Check authorization: admin can delete any, users can delete their own, companies can delete visits for their properties
     if (req.user.role !== 'admin') {
       const isOwnerUser = String(visitRequest.userId) === String(req.user.id);
-      const isOwnerCompany = req.user.role === 'company' && String(visitRequest.companyId) === String(req.user.id);
+      const isOwnerCompany = (req.user.role === 'company' || req.user.role === 'company_agent') && String(visitRequest.companyId) === getEffectiveCompanyId(req.user);
       if (!isOwnerUser && !isOwnerCompany) {
         return res.status(403).json({ message: 'Not authorized to delete this visit request' });
       }

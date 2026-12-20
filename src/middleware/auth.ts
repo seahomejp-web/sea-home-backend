@@ -77,9 +77,18 @@ export const authMiddleware = async (req: Request, res: Response, next: NextFunc
         return;
       }
     } else {
-      account = await User.findById(decoded.id).select('role isVerified deletedAt tokenVersion');
+      account = await User.findById(decoded.id).select(
+        'role isVerified deletedAt tokenVersion isActive parentCompanyId agentPermissions name email'
+      );
       if (!account || account.deletedAt) {
         res.status(401).json({ success: false, message: 'Invalid or expired token' });
+        return;
+      }
+      if (account.isActive === false) {
+        res.status(401).json({
+          success: false,
+          message: 'Your account has been disabled by your company.',
+        });
         return;
       }
     }
@@ -105,8 +114,37 @@ export const authMiddleware = async (req: Request, res: Response, next: NextFunc
       { _id: session._id },
       { $set: { lastUsedAt: new Date() } }
     );
-    
-    req.user = decoded as JWTPayload;
+
+    const enrichedUser: any = { ...decoded };
+    if (account && decoded.role !== 'furniture_vendor') {
+      enrichedUser.name = account.name;
+      enrichedUser.email = account.email;
+      if (account.role === 'company') {
+        enrichedUser.effectiveCompanyId = String(account._id);
+        enrichedUser.parentCompanyId = null;
+        enrichedUser.agentPermissions = {
+          overview: true,
+          properties: true,
+          appliedProperties: true,
+          propertyRequests: true,
+          visitRequests: true,
+          settings: true,
+        };
+      } else if (account.role === 'company_agent') {
+        enrichedUser.effectiveCompanyId = account.parentCompanyId ? String(account.parentCompanyId) : undefined;
+        enrichedUser.parentCompanyId = account.parentCompanyId ? String(account.parentCompanyId) : null;
+        enrichedUser.agentPermissions = account.agentPermissions || {
+          overview: true,
+          properties: false,
+          appliedProperties: false,
+          propertyRequests: false,
+          visitRequests: false,
+          settings: false,
+        };
+      }
+    }
+
+    req.user = enrichedUser as JWTPayload;
     next();
   } catch (error) {
     res.status(401).json({
@@ -180,6 +218,53 @@ export const requireRole = (roles: string[]) => {
         } : undefined
       });
       return;
+    }
+    next();
+  };
+};
+
+export type CompanyPermissionKey =
+  | 'overview'
+  | 'properties'
+  | 'appliedProperties'
+  | 'propertyRequests'
+  | 'visitRequests'
+  | 'settings';
+
+export const getEffectiveCompanyId = (user: any): string => {
+  if (!user) return '';
+  if (user.role === 'company_agent') {
+    return String(user.effectiveCompanyId || user.parentCompanyId || '');
+  }
+  return String(user.effectiveCompanyId || user.id || user.userId || user._id || '');
+};
+
+export const isMainCompanyOwner = (req: AuthRequest, res: Response, next: NextFunction) => {
+  if (req.user?.role !== 'company') {
+    return res.status(403).json({
+      success: false,
+      message: 'Only the main company account can manage sub-agents.',
+    });
+  }
+  next();
+};
+
+export const requireCompanyPermission = (permKey: CompanyPermissionKey) => {
+  return (req: Request, res: Response, next: NextFunction): void => {
+    const user: any = req.user;
+    if (!user) {
+      res.status(401).json({ success: false, message: 'Authentication required' });
+      return;
+    }
+    if (user.role === 'company_agent') {
+      const perms = user.agentPermissions || {};
+      if (!perms[permKey]) {
+        res.status(403).json({
+          success: false,
+          message: `Access denied: you do not have permission for "${permKey}".`,
+        });
+        return;
+      }
     }
     next();
   };

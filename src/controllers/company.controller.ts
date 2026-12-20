@@ -1,4 +1,5 @@
 import { Request, Response } from 'express';
+import { getEffectiveCompanyId } from '../middleware/auth';
 import Company from '../models/company.model';
 import User from '../models/user.model';
 import { io } from '../server';
@@ -438,7 +439,7 @@ export const getPublicCompanies = async (_req: Request, res: Response) => {
 // Get my company (by owner)
 export const getMyCompany = async (req: Request, res: Response) => {
   try {
-    const userId = (req.user as any)?.id || (req.user as any)?.userId || (req.user as any)?._id;
+    const userId = getEffectiveCompanyId(req.user);
     
     if (!userId) {
       return res.status(401).json({ 
@@ -500,7 +501,7 @@ export const getMyCompany = async (req: Request, res: Response) => {
 // Update company (by owner)
 export const updateCompany = async (req: Request, res: Response) => {
   try {
-    const userId = (req.user as any)?.id || (req.user as any)?.userId || (req.user as any)?._id;
+    const userId = getEffectiveCompanyId(req.user);
     
     if (!userId) {
       return res.status(401).json({ 

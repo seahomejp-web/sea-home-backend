@@ -13,7 +13,7 @@ import {
   getApartmentVisitRequests,
   deleteVisitRequest,
 } from '../controllers/visit-request.controller';
-import { authMiddleware } from '../middleware/auth';
+import { authMiddleware, requireCompanyPermission } from '../middleware/auth';
 
 const router = Router();
 
@@ -35,12 +35,12 @@ router.get('/apartment/:apartmentId', getApartmentVisitRequests);
 
 // ID-based routes (must come after more specific routes)
 router.get('/:id', getVisitRequestById);
-router.put('/:id', updateVisitRequest);
-router.delete('/:id', deleteVisitRequest);
-router.patch('/:id/status', updateVisitRequestStatus);
-router.put('/:id/confirm', confirmVisitRequest);
-router.put('/:id/cancel', cancelVisitRequest);
-router.put('/:id/complete', completeVisitRequest);
+router.put('/:id', requireCompanyPermission('visitRequests'), updateVisitRequest);
+router.delete('/:id', requireCompanyPermission('visitRequests'), deleteVisitRequest);
+router.patch('/:id/status', requireCompanyPermission('visitRequests'), updateVisitRequestStatus);
+router.put('/:id/confirm', requireCompanyPermission('visitRequests'), confirmVisitRequest);
+router.put('/:id/cancel', requireCompanyPermission('visitRequests'), cancelVisitRequest);
+router.put('/:id/complete', requireCompanyPermission('visitRequests'), completeVisitRequest);
 
 export default router;
 

@@ -398,9 +398,16 @@ export const login = async (req: Request, res: Response) => {
 
     clearLoginAttempts(attemptKey);
 
+    if (user.isActive === false) {
+      return res.status(403).json({
+        success: false,
+        message: 'Your account has been disabled by your company. Please contact your company administrator.',
+      });
+    }
+
     const userRoleString = String(user.role || '');
     const isFurnitureVendor = userRoleString.toLowerCase() === 'furniture_vendor';
-    const privilegedRoles = ['admin', 'agent', 'marketing'];
+    const privilegedRoles = ['admin', 'agent', 'marketing', 'company_agent'];
     const isPrivilegedRole = privilegedRoles.includes(userRoleString);
 
     if (isFurnitureVendor) {
@@ -460,7 +467,12 @@ export const login = async (req: Request, res: Response) => {
       actorRole: user.role,
       actorName: user.name || user.email,
       targetUserId: user.role === 'user' ? (user._id as any) : undefined,
-      targetCompanyId: user.role === 'company' ? (user._id as any) : undefined,
+      targetCompanyId:
+        user.role === 'company'
+          ? (user._id as any)
+          : user.role === 'company_agent' && user.parentCompanyId
+          ? (user.parentCompanyId as any)
+          : undefined,
       category: 'auth',
       action: 'login',
       title: 'Account Logged In',
@@ -477,7 +489,24 @@ export const login = async (req: Request, res: Response) => {
         name: user.name,
         email: user.email,
         role: user.role,
-        isVerified: user.isVerified
+        isVerified: user.isVerified,
+        avatar: user.avatar || null,
+        phone: user.phone || '',
+        address: user.address || '',
+        position: user.position || '',
+        isActive: user.isActive !== false,
+        parentCompanyId: user.parentCompanyId ? String(user.parentCompanyId) : null,
+        agentPermissions:
+          user.role === 'company_agent'
+            ? user.agentPermissions || {
+                overview: true,
+                properties: false,
+                appliedProperties: false,
+                propertyRequests: false,
+                visitRequests: false,
+                settings: false,
+              }
+            : undefined,
       }
     });
   } catch (err: any) {

@@ -3,7 +3,7 @@ export interface User {
   name: string;
   email: string;
   password: string;
-  role: 'user' | 'company' | 'admin' | 'agent' | 'furniture_vendor' | 'marketing';
+  role: 'user' | 'company' | 'company_agent' | 'admin' | 'agent' | 'furniture_vendor' | 'marketing';
   visaType?: string;
   phone?: string;
   createdAt: Date;
@@ -167,7 +167,19 @@ export interface PaginatedResponse<T> {
 // JWT Payload
 export interface JWTPayload {
   id: string;
-  role: 'user' | 'company' | 'admin' | 'agent' | 'furniture_vendor' | 'marketing';
+  role: 'user' | 'company' | 'company_agent' | 'admin' | 'agent' | 'furniture_vendor' | 'marketing';
+  effectiveCompanyId?: string;
+  parentCompanyId?: string | null;
+  agentPermissions?: {
+    overview?: boolean;
+    properties?: boolean;
+    appliedProperties?: boolean;
+    propertyRequests?: boolean;
+    visitRequests?: boolean;
+    settings?: boolean;
+  };
+  name?: string;
+  email?: string;
   iat?: number;
   exp?: number;
 }

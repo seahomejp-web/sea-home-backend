@@ -5,6 +5,7 @@ import User from '../models/user.model';
 import Company from '../models/company.model';
 import Notification from '../models/notification.model';
 import { logActivity } from '../utils/activityLogger';
+import { getEffectiveCompanyId } from '../middleware/auth';
 
 const resolveCompanyContact = async (apartment: any) => {
   const companyUserId = apartment?.company?._id || apartment?.company;
@@ -32,7 +33,7 @@ export const createApartmentApplication = async (req: Request, res: Response) =>
       return res.status(400).json({ success: false, message: 'Property ID is required.' });
     }
 
-    const isCompanyOrAdmin = reqUser?.role === 'company' || reqUser?.role === 'admin';
+    const isCompanyOrAdmin = reqUser?.role === 'company' || reqUser?.role === 'company_agent' || reqUser?.role === 'admin';
     if (reqUser?.role && reqUser.role !== 'user' && !isCompanyOrAdmin) {
       return res.status(403).json({ success: false, message: 'Only User or Company accounts can submit applications.' });
     }
@@ -82,9 +83,9 @@ export const createApartmentApplication = async (req: Request, res: Response) =>
     if (!apartment || apartment.deletedAt) {
       return res.status(404).json({ success: false, message: 'Apartment not found' });
     }
-    if (reqUser?.role === 'company') {
+    if (reqUser?.role === 'company' || reqUser?.role === 'company_agent') {
       const aptCompanyId = String((apartment as any)?.company?._id || (apartment as any)?.company || '');
-      if (aptCompanyId !== String(reqUserId)) {
+      if (aptCompanyId !== getEffectiveCompanyId(reqUser)) {
         return res.status(403).json({ success: false, message: 'You can only create applications for your own listed properties.' });
       }
     }
@@ -313,12 +314,12 @@ export const getCompanyApartmentApplications = async (req: Request, res: Respons
       return res.status(401).json({ success: false, message: 'Unauthorized' });
     }
 
-    // Only allow company role to access this endpoint
-    if (user.role !== 'company') {
+    // Only allow company or company_agent role to access this endpoint
+    if (user.role !== 'company' && user.role !== 'company_agent') {
       return res.status(403).json({ success: false, message: 'Access denied. Company role required.' });
     }
 
-    const userId = user.id || user.userId || user._id;
+    const userId = getEffectiveCompanyId(user);
     if (!userId) {
       return res.status(401).json({ success: false, message: 'User ID not found' });
     }
@@ -373,12 +374,13 @@ export const getApartmentApplicationById = async (req: Request, res: Response) =
     if (!app) return res.status(404).json({ success: false, message: 'Application not found' });
 
     const requesterId = String(requester?.id || requester?.userId || requester?._id || '');
+    const effectiveCompanyId = getEffectiveCompanyId(requester);
     const applicantId = String((app.user as any)?._id || app.user || '');
     const apartmentCompanyId = String((app.apartment as any)?.company?._id || (app.apartment as any)?.company || '');
     const canAccess =
       requester?.role === 'admin' ||
       (requester?.role === 'user' && applicantId === requesterId) ||
-      (requester?.role === 'company' && apartmentCompanyId === requesterId);
+      ((requester?.role === 'company' || requester?.role === 'company_agent') && apartmentCompanyId === effectiveCompanyId);
 
     if (!canAccess) {
       return res.status(403).json({ success: false, message: 'Access denied' });
@@ -395,7 +397,7 @@ export const updateApartmentApplicationStatus = async (req: Request, res: Respon
   try {
     const { id } = req.params;
     const requester = (req as any).user;
-    if (requester?.role !== 'admin' && requester?.role !== 'company') {
+    if (requester?.role !== 'admin' && requester?.role !== 'company' && requester?.role !== 'company_agent') {
       return res.status(403).json({ success: false, message: 'Company or admin access required' });
     }
 
@@ -404,8 +406,8 @@ export const updateApartmentApplicationStatus = async (req: Request, res: Respon
       return res.status(404).json({ success: false, message: 'Application not found' });
     }
 
-    if (requester.role === 'company') {
-      const requesterId = String(requester.id || requester.userId || requester._id || '');
+    if (requester.role === 'company' || requester.role === 'company_agent') {
+      const requesterId = getEffectiveCompanyId(requester);
       const apartmentCompanyId = String(
         (existingApplication.apartment as any)?.company?._id ||
         (existingApplication.apartment as any)?.company ||
@@ -485,8 +487,8 @@ export const updateApartmentApplicationTracking = async (req: Request, res: Resp
       return res.status(401).json({ success: false, message: 'Unauthorized' });
     }
 
-    // Allow admin or the owning company to update tracking
-    if (user.role !== 'admin' && user.role !== 'company') {
+    // Allow admin or the owning company / sub-agent to update tracking
+    if (user.role !== 'admin' && user.role !== 'company' && user.role !== 'company_agent') {
       return res.status(403).json({ success: false, message: 'Company or Admin access required' });
     }
 
@@ -496,13 +498,13 @@ export const updateApartmentApplicationTracking = async (req: Request, res: Resp
       return res.status(404).json({ success: false, message: 'Application not found' });
     }
 
-    if (user.role === 'company') {
+    if (user.role === 'company' || user.role === 'company_agent') {
       const aptCompanyId = String(
         (existingApp.apartment as any)?.company?._id ||
         (existingApp.apartment as any)?.company ||
         ''
       );
-      const userId = String(user.id || user.userId || user._id || '');
+      const userId = getEffectiveCompanyId(user);
       const userCompanyId = String(user.companyId || user.company || '');
       let ownsApartment = Boolean(aptCompanyId && (aptCompanyId === userId || aptCompanyId === userCompanyId));
       if (!ownsApartment && userId) {
@@ -705,7 +707,7 @@ export const updateApartmentApplication = async (req: Request, res: Response) =>
 
     const canEdit =
       reqUser?.role === 'admin' ||
-      (reqUser?.role === 'company' && aptCompanyId === reqUserId) ||
+      ((reqUser?.role === 'company' || reqUser?.role === 'company_agent') && aptCompanyId === getEffectiveCompanyId(reqUser)) ||
       (reqUser?.role === 'user' && appUserId === reqUserId);
 
     if (!canEdit) {
@@ -783,7 +785,7 @@ export const deleteApartmentApplication = async (req: Request, res: Response) =>
   try {
     const reqUser = (req as any).user;
     const reqUserId = String(reqUser?.id || reqUser?.userId || reqUser?._id || '');
-    if (!reqUserId || (reqUser?.role !== 'admin' && reqUser?.role !== 'company')) {
+    if (!reqUserId || (reqUser?.role !== 'admin' && reqUser?.role !== 'company' && reqUser?.role !== 'company_agent')) {
       return res.status(403).json({ success: false, message: 'Company or admin access required' });
     }
 
@@ -795,7 +797,7 @@ export const deleteApartmentApplication = async (req: Request, res: Response) =>
 
     const apt: any = existing.apartment || {};
     const aptCompanyId = String(apt?.company?._id || apt?.company || '');
-    if (reqUser.role === 'company' && aptCompanyId !== reqUserId) {
+    if ((reqUser.role === 'company' || reqUser.role === 'company_agent') && aptCompanyId !== getEffectiveCompanyId(reqUser)) {
       return res.status(403).json({ success: false, message: 'You can only delete applications for your own properties.' });
     }
 

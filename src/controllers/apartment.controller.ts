@@ -220,6 +220,7 @@ import User from '../models/user.model';
 import Company from '../models/company.model';
 import { getSocketIO } from '../utils/socket';
 import { uploadToLocal } from '../utils/uploadToLocal';
+import { getEffectiveCompanyId } from '../middleware/auth';
 
 export interface ApartmentRequest extends Request {
   files: Express.Multer.File[];
@@ -610,7 +611,7 @@ export const createApartment = async (req: ApartmentRequest, res: Response) => {
 
     // Check role - handle both string and case variations
     const userRole = String(actualRole || '').toLowerCase().trim();
-    if (userRole !== 'admin' && userRole !== 'company' && userRole !== 'user') {
+    if (userRole !== 'admin' && userRole !== 'company' && userRole !== 'company_agent' && userRole !== 'user') {
       return res.status(403).json({ 
         message: 'Access denied. This account cannot create properties.',
         debug: process.env.NODE_ENV === 'development' ? {
@@ -698,6 +699,29 @@ export const createApartment = async (req: ApartmentRequest, res: Response) => {
       });
     }
 
+    const effectiveCompanyIdForCreate =
+      userRole === 'company_agent' ? getEffectiveCompanyId(user) : (req.body.agentId || userId);
+
+    // When a sub-agent creates a property, always stamp the parent company's official details (never the sub-agent's personal details)
+    let resolvedAgentName = req.body.agentName;
+    let resolvedContactEmail = req.body.contactEmail;
+    let resolvedContactPhone = req.body.contactPhone || undefined;
+    let resolvedOwnerCompany = req.body.propertyOwnerCompany || undefined;
+
+    if (userRole === 'company_agent' && effectiveCompanyIdForCreate) {
+      const [parentCompanyDoc, parentUserDoc] = await Promise.all([
+        Company.findOne({ user: effectiveCompanyIdForCreate }).select('name email phone').lean().catch(() => null),
+        User.findById(effectiveCompanyIdForCreate).select('name email phone').lean().catch(() => null),
+      ]);
+      const officialName = (parentCompanyDoc as any)?.name || (parentUserDoc as any)?.name || resolvedAgentName;
+      const officialEmail = (parentCompanyDoc as any)?.email || (parentUserDoc as any)?.email || resolvedContactEmail;
+      const officialPhone = (parentCompanyDoc as any)?.phone || (parentUserDoc as any)?.phone || resolvedContactPhone;
+      resolvedOwnerCompany = officialName;
+      resolvedAgentName = officialName;
+      resolvedContactEmail = officialEmail;
+      resolvedContactPhone = officialPhone;
+    }
+
     // Convert numeric fields
     const numericFields = ['rent', 'deposit', 'keyMoney', 'maintenanceFee', 'bedrooms', 'bathrooms', 'maxGuests', 'area', 'latitude', 'longitude'];
     const apartmentData: any = {
@@ -706,6 +730,7 @@ export const createApartment = async (req: ApartmentRequest, res: Response) => {
       description: req.body.description,
       layout: req.body.layout,
       propertyAddress: req.body.propertyAddress || req.body.address, 
+      propertyOwnerCompany: resolvedOwnerCompany,
       location: req.body.location,
       googleMapsUrl: req.body.googleMapsUrl,
       listingPurpose: req.body.listingPurpose || 'rent',
@@ -726,14 +751,14 @@ export const createApartment = async (req: ApartmentRequest, res: Response) => {
       rentItems,
       initialCostItems,
       nearbyStations,
-      agentName: req.body.agentName,
-      contactEmail: req.body.contactEmail,
-      contactPhone: req.body.contactPhone || undefined,
+      agentName: resolvedAgentName,
+      contactEmail: resolvedContactEmail,
+      contactPhone: resolvedContactPhone,
       roomNumbers: roomNumbers,
       units: units,
       additionalDetails: req.body.additionalDetails && req.body.additionalDetails.trim() ? req.body.additionalDetails.trim() : undefined,
       images: imageUrls,
-      company: userRole === 'user' ? userId : (req.body.agentId || userId),
+      company: userRole === 'user' ? userId : effectiveCompanyIdForCreate,
     };
 
     if (Array.isArray(units) && units.length === 1) {
@@ -893,9 +918,10 @@ export const updateApartment = async (req: ApartmentRequest, res: Response) => {
     }
 
     // Check permission
+    const ownerCompanyId = getEffectiveCompanyId(req.user);
     if (
       req.user?.role !== 'admin' &&
-      apartment.company?.toString() !== req.user?.id
+      apartment.company?.toString() !== ownerCompanyId
     ) {
       return res.status(403).json({ message: 'Unauthorized' });
     }
@@ -1769,12 +1795,12 @@ export const getCompanyProperties = async (req: Request, res: Response) => {
       return res.status(401).json({ success: false, message: 'Unauthorized' });
     }
 
-    // Only allow company role to access this endpoint
-    if (user.role !== 'company') {
+    // Only allow company or company_agent role to access this endpoint
+    if (user.role !== 'company' && user.role !== 'company_agent') {
       return res.status(403).json({ success: false, message: 'Access denied. Company role required.' });
     }
 
-    const userId = (user as any).id || (user as any).userId || (user as any)._id;
+    const userId = getEffectiveCompanyId(user);
     if (!userId) {
       return res.status(401).json({ success: false, message: 'User ID not found' });
     }

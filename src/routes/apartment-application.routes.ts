@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { authMiddleware } from '../middleware/auth';
+import { authMiddleware, requireCompanyPermission } from '../middleware/auth';
 import { createApartmentApplication, getMyApartmentApplications, getApartmentApplicationsByApartment, getAllApartmentApplications, getApartmentApplicationById, updateApartmentApplication, updateApartmentApplicationStatus, updateApartmentApplicationTracking, deleteApartmentApplication, cancelMyApartmentApplication, getCompanyApartmentApplications } from '../controllers/apartment-application.controller';
 
 const router = Router();
@@ -13,8 +13,8 @@ router.get('/company', getCompanyApartmentApplications);
 router.get('/', getAllApartmentApplications);
 router.get('/:id', getApartmentApplicationById);
 router.put('/:id', updateApartmentApplication);
-router.put('/:id/status', updateApartmentApplicationStatus);
-router.put('/:id/tracking', updateApartmentApplicationTracking);
+router.put('/:id/status', requireCompanyPermission('appliedProperties'), updateApartmentApplicationStatus);
+router.put('/:id/tracking', requireCompanyPermission('appliedProperties'), updateApartmentApplicationTracking);
 router.delete('/:id/cancel', cancelMyApartmentApplication);
 router.delete('/:id', deleteApartmentApplication);
 
