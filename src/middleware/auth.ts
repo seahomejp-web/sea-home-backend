@@ -269,3 +269,37 @@ export const requireCompanyPermission = (permKey: CompanyPermissionKey) => {
     next();
   };
 };
+
+export interface ActorAttribution {
+  userId?: string;
+  name: string;
+  email?: string;
+  role: string;
+}
+
+export const buildActorAttribution = async (user: any): Promise<ActorAttribution | undefined> => {
+  if (!user) return undefined;
+  const userId = String(user.id || user.userId || user._id || '').trim();
+  const role = String(user.role || 'user');
+  let name = String(user.name || '').trim();
+  let email = String(user.email || '').trim();
+
+  if ((!name || !email) && userId) {
+    try {
+      const account = await User.findById(userId).select('name email role').lean();
+      if (account) {
+        if (!name) name = String((account as any).name || '').trim();
+        if (!email) email = String((account as any).email || '').trim();
+      }
+    } catch {
+      // ignore lookup error
+    }
+  }
+
+  return {
+    userId: userId || undefined,
+    name: name || (role === 'company_agent' ? 'Sub-Agent' : role === 'company' ? 'Company' : 'User'),
+    email: email || undefined,
+    role,
+  };
+};

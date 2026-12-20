@@ -67,6 +67,8 @@ export interface IApartmentApplication extends Document {
   cancellationDate?: Date;
   cancellationReason?: string;
   cancellationDetails?: string;
+  submittedBy?: { userId?: string; name: string; email?: string; role: string };
+  lastUpdatedBy?: { userId?: string; name: string; email?: string; role: string };
   createdAt: Date;
   updatedAt: Date;
 }
@@ -141,7 +143,20 @@ const ApartmentApplicationSchema = new Schema<IApartmentApplication>({
   contractCancelled: { type: Boolean, default: false },
   cancellationDate: { type: Date },
   cancellationReason: { type: String },
-  cancellationDetails: { type: String }
+  cancellationDetails: { type: String },
+  // Company / Sub-Agent attribution
+  submittedBy: {
+    userId: { type: String },
+    name: { type: String },
+    email: { type: String },
+    role: { type: String },
+  },
+  lastUpdatedBy: {
+    userId: { type: String },
+    name: { type: String },
+    email: { type: String },
+    role: { type: String },
+  },
 }, { timestamps: true });
 
 ApartmentApplicationSchema.index({ user: 1, createdAt: -1 });

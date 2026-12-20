@@ -1,4 +1,5 @@
 import { Request, Response } from 'express';
+import { buildActorAttribution, getEffectiveCompanyId } from '../middleware/auth';
 import mongoose, { Types } from 'mongoose';
 import jwt from 'jsonwebtoken';
 import HomepagePropertyRequest from '../models/homepage-property-request.model';
@@ -188,6 +189,12 @@ export const createHomepagePropertyRequest = async (req: AuthedRequest, res: Res
       }
     }
     
+    const actorAttr = await buildActorAttribution((req as any).user);
+    if (actorAttr) {
+      requestData.submittedBy = actorAttr;
+      requestData.lastUpdatedBy = actorAttr;
+    }
+
     const propertyRequest = await HomepagePropertyRequest.create(requestData);
 
     // Create notifications for all admin & company users and collect unique company emails
@@ -341,7 +348,7 @@ export const getUserHomepagePropertyRequests = async (req: AuthedRequest, res: R
 // Get all active homepage property requests for a company (excluding ones ignored by this company unless includeIgnored=true)
 export const getCompanyHomepagePropertyRequests = async (req: AuthedRequest, res: Response) => {
   try {
-    const companyUserId = String(req.user?.id || req.user?.userId || req.user?._id || '');
+    const companyUserId = getEffectiveCompanyId(req.user);
     if (!companyUserId) {
       return res.status(401).json({ success: false, message: 'Unauthorized' });
     }
@@ -428,7 +435,7 @@ export const getCompanyHomepagePropertyRequests = async (req: AuthedRequest, res
 export const toggleIgnoreHomepagePropertyRequest = async (req: AuthedRequest, res: Response) => {
   try {
     const { id } = req.params;
-    const companyUserId = String(req.user?.id || req.user?.userId || req.user?._id || '');
+    const companyUserId = getEffectiveCompanyId(req.user);
     if (!companyUserId) {
       return res.status(401).json({ success: false, message: 'Unauthorized' });
     }
@@ -480,7 +487,7 @@ export const toggleIgnoreHomepagePropertyRequest = async (req: AuthedRequest, re
 export const acceptCompanyHomepagePropertyRequest = async (req: AuthedRequest, res: Response) => {
   try {
     const { id } = req.params;
-    const companyUserId = String(req.user?.id || req.user?.userId || req.user?._id || '');
+    const companyUserId = getEffectiveCompanyId(req.user);
     if (!companyUserId) {
       return res.status(401).json({ success: false, message: 'Unauthorized' });
     }

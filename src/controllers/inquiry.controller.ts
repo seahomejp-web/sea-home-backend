@@ -1,9 +1,10 @@
+import { getEffectiveCompanyId } from '../middleware/auth';
 import { Request, Response } from 'express';
 import Inquiry from '../models/inquiry.model';
 import Apartment from '../models/apartment.model';
 import { getSocketIO } from '../utils/socket';
 
-type Role = 'user' | 'company' | 'admin' | 'marketing' | 'agent' | 'furniture_vendor';
+type Role = 'user' | 'company' | 'company_agent' | 'admin' | 'marketing' | 'agent' | 'furniture_vendor';
 type AuthedRequest = Request & { user?: { id: string; role: Role } };
 
 const getPagination = (req: Request) => {
@@ -190,14 +191,14 @@ export const getMyInquiries = async (req: AuthedRequest, res: Response) => {
 // };
 export const getCompanyInquiries = async (req: AuthedRequest, res: Response) => {
   try {
-    if (!req.user || req.user.role !== 'company') {
+    if (!req.user || (req.user.role !== 'company' && req.user.role !== 'company_agent')) {
       return res.status(403).json({ message: 'Company access only' });
     }
 
     const { status } = req.query;
     const { page, limit, skip } = getPagination(req);
 
-    const companyApartments = await Apartment.find({ company: req.user.id }, { _id: 1 });
+    const companyApartments = await Apartment.find({ company: getEffectiveCompanyId(req.user) }, { _id: 1 });
     const apartmentIds = companyApartments.map((a) => a._id);
 
     const filter: any = { apartment: { $in: apartmentIds }, deletedAt: null };
@@ -244,10 +245,10 @@ export const updateInquiryStatus = async (req: AuthedRequest, res: Response) => 
     const inquiry = await Inquiry.findById(id).populate('apartment');
     if (!inquiry) return res.status(404).json({ message: 'Inquiry not found' });
 
-    // Only admin or company that owns the apartment can update
+    // Only admin or company/sub-agent that owns the apartment can update
     if (req.user?.role !== 'admin') {
       const apartment = inquiry.apartment as any;
-      if (!apartment || apartment.company.toString() !== req.user?.id) {
+      if (!apartment || apartment.company.toString() !== getEffectiveCompanyId(req.user)) {
         return res.status(403).json({ message: 'Access denied' });
       }
     }
@@ -284,9 +285,9 @@ export const replyToInquiry = async (req: AuthedRequest, res: Response) => {
     if (req.user.role !== 'admin') {
       const apartment = inquiry.apartment as any;
       if (
-        req.user.role !== 'company' ||
+        (req.user.role !== 'company' && req.user.role !== 'company_agent') ||
         !apartment ||
-        apartment.company?.toString() !== req.user.id
+        apartment.company?.toString() !== getEffectiveCompanyId(req.user)
       ) {
         return res.status(403).json({ message: 'Access denied' });
       }

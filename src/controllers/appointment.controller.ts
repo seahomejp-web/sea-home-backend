@@ -1,3 +1,4 @@
+import { getEffectiveCompanyId } from '../middleware/auth';
 import { RequestHandler } from 'express';
 import Appointment from '../models/appointment.model';
 import Apartment from '../models/apartment.model';
@@ -127,7 +128,7 @@ export const deleteAppointment: RequestHandler = async (req, res) => {
  */
 export const confirmAppointment: RequestHandler = async (req, res) => {
   try {
-    if (!req.user || (req.user.role !== 'company' && req.user.role !== 'admin')) {
+    if (!req.user || (req.user.role !== 'company' && req.user.role !== 'company_agent' && req.user.role !== 'admin')) {
       return res.status(403).json({ message: 'Company or Admin access only' });
     }
 
@@ -135,10 +136,10 @@ export const confirmAppointment: RequestHandler = async (req, res) => {
     const appointment = await Appointment.findById(id).populate('apartment user');
     if (!appointment) return res.status(404).json({ message: 'Appointment not found' });
 
-    // If company, enforce ownership
-    if (req.user.role === 'company') {
+    // If company or company_agent, enforce ownership
+    if (req.user.role === 'company' || req.user.role === 'company_agent') {
       const apartment = await Apartment.findById(appointment.apartment);
-      if (!apartment || apartment.company.toString() !== req.user.id) {
+      if (!apartment || apartment.company.toString() !== getEffectiveCompanyId(req.user)) {
         return res.status(403).json({ message: 'Not authorized to confirm this appointment' });
       }
     }
@@ -189,10 +190,10 @@ export const cancelAppointment: RequestHandler = async (req, res) => {
       if (appointmentUserId !== req.user.id) {
         return res.status(403).json({ message: 'Not authorized to cancel this appointment' });
       }
-    } else if (req.user.role === 'company') {
-      // Companies can cancel appointments for their apartments
+    } else if (req.user.role === 'company' || req.user.role === 'company_agent') {
+      // Companies and sub-agents can cancel appointments for their apartments
       const apartment = await Apartment.findById(appointment.apartment);
-      if (!apartment || apartment.company.toString() !== req.user.id) {
+      if (!apartment || apartment.company.toString() !== getEffectiveCompanyId(req.user)) {
         return res.status(403).json({ message: 'Not authorized to cancel this appointment' });
       }
     }
@@ -245,11 +246,11 @@ export const getMyAppointments: RequestHandler = async (req, res) => {
  */
 export const getCompanyAppointments: RequestHandler = async (req, res) => {
   try {
-    if (!req.user || req.user.role !== 'company') {
+    if (!req.user || (req.user.role !== 'company' && req.user.role !== 'company_agent')) {
       return res.status(403).json({ message: 'Company access only' });
     }
 
-    const myApartments = await Apartment.find({ company: req.user.id }, { _id: 1 });
+    const myApartments = await Apartment.find({ company: getEffectiveCompanyId(req.user) }, { _id: 1 });
     const aptIds = myApartments.map((a) => a._id);
 
     const appointments = await Appointment.find({ apartment: { $in: aptIds } })

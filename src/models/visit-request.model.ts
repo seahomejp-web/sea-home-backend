@@ -16,6 +16,8 @@ export interface IVisitRequest extends Document {
   status: 'pending' | 'confirmed' | 'cancelled' | 'completed';
   companyId?: mongoose.Types.ObjectId;
   companyName?: string;
+  submittedBy?: { userId?: string; name: string; email?: string; role: string };
+  lastUpdatedBy?: { userId?: string; name: string; email?: string; role: string };
   deletedAt?: Date;
 }
 
@@ -39,6 +41,18 @@ const VisitRequestSchema = new Schema<IVisitRequest>({
   },
   companyId: { type: Schema.Types.ObjectId, ref: 'User' },
   companyName: { type: String },
+  submittedBy: {
+    userId: { type: String },
+    name: { type: String },
+    email: { type: String },
+    role: { type: String },
+  },
+  lastUpdatedBy: {
+    userId: { type: String },
+    name: { type: String },
+    email: { type: String },
+    role: { type: String },
+  },
   deletedAt: { type: Date, default: null },
 }, { timestamps: true });
 

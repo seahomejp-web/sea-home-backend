@@ -140,6 +140,8 @@ export interface IApartment extends Document {
     status: 'active' | 'booking' | 'inactive' | 'sold' | 'rented';
   }>;
   additionalDetails?: string;
+  submittedBy?: { userId?: string; name: string; email?: string; role: string };
+  lastUpdatedBy?: { userId?: string; name: string; email?: string; role: string };
   deletedAt?: Date;
 }
 
@@ -222,6 +224,18 @@ const ApartmentSchema = new Schema<IApartment>({
   },
   additionalDetails: { type: String },
   company: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+  submittedBy: {
+    userId: { type: String },
+    name: { type: String },
+    email: { type: String },
+    role: { type: String },
+  },
+  lastUpdatedBy: {
+    userId: { type: String },
+    name: { type: String },
+    email: { type: String },
+    role: { type: String },
+  },
   status: { type: String, enum: ['active', 'booking', 'inactive', 'draft', 'rejected', 'applied', 'sold'], default: 'active' },
   draftExpiresAt: { type: Date, default: null },
   deletedAt: { type: Date, default: null },

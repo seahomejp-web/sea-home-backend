@@ -4,7 +4,7 @@ import { logActivity } from '../utils/activityLogger';
 import Apartment from '../models/apartment.model';
 import User from '../models/user.model';
 import { getSocketIO } from '../utils/socket';
-import { getEffectiveCompanyId } from '../middleware/auth';
+import { getEffectiveCompanyId, buildActorAttribution } from '../middleware/auth';
 
 /**
  * USER: create a visit request for a selected apartment
@@ -74,6 +74,7 @@ export const createVisitRequest: RequestHandler = async (req, res) => {
     }
 
     // Create visit request
+    const actorAttr = await buildActorAttribution(req.user);
     const visitRequest = await VisitRequest.create({
       apartmentId: apartment._id,
       apartmentTitle: apartmentTitle || apartment.title || 'Property',
@@ -89,7 +90,8 @@ export const createVisitRequest: RequestHandler = async (req, res) => {
       additionalNotes,
       status: 'pending',
       companyId: apartment.company,
-      companyName: (apartment.company as any)?.name || 'Unknown Company'
+      companyName: (apartment.company as any)?.name || 'Unknown Company',
+      ...(actorAttr ? { submittedBy: actorAttr, lastUpdatedBy: actorAttr } : {}),
     });
 
     // Real-time notifications
@@ -550,7 +552,7 @@ export const getVisitRequestById: RequestHandler = async (req, res) => {
       return res.status(403).json({ message: 'Not authorized to view this visit request' });
     }
 
-    if (req.user.role === 'company' && visitRequest.companyId?.toString() !== req.user.id) {
+    if ((req.user.role === 'company' || req.user.role === 'company_agent') && visitRequest.companyId?.toString() !== getEffectiveCompanyId(req.user)) {
       return res.status(403).json({ message: 'Not authorized to view this visit request' });
     }
 
@@ -587,9 +589,9 @@ export const getApartmentVisitRequests: RequestHandler = async (req, res) => {
       return res.json({ success: true, data: visitRequests });
     }
 
-    if (req.user.role === 'company') {
-      // Companies can only see visit requests for their own apartments
-      if (apartment.company.toString() !== req.user.id) {
+    if (req.user.role === 'company' || req.user.role === 'company_agent') {
+      // Companies and sub-agents can only see visit requests for their own apartments
+      if (apartment.company.toString() !== getEffectiveCompanyId(req.user)) {
         return res.status(403).json({ message: 'Not authorized to view visit requests for this apartment' });
       }
       

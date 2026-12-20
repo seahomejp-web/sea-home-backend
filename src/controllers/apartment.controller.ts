@@ -1,5 +1,7 @@
 // import { Request, Response } from 'express';
 import { logActivity } from '../utils/activityLogger';
+import { buildActorAttribution } from '../middleware/auth';
+import PropertyPermissionRequest from '../models/property-permission-request.model';
 // import Apartment from '../models/apartment.model';
 // import User from '../models/user.model';
 // import { getSocketIO } from '../utils/socket';
@@ -809,6 +811,12 @@ export const createApartment = async (req: ApartmentRequest, res: Response) => {
       apartmentData.status = req.body.status || 'active';
     }
 
+    const actorAttr = await buildActorAttribution(user);
+    if (actorAttr) {
+      apartmentData.submittedBy = actorAttr;
+      apartmentData.lastUpdatedBy = actorAttr;
+    }
+
     const apartment = await Apartment.create(apartmentData);
 
     getSocketIO().emit('notification', {
@@ -924,6 +932,26 @@ export const updateApartment = async (req: ApartmentRequest, res: Response) => {
       apartment.company?.toString() !== ownerCompanyId
     ) {
       return res.status(403).json({ message: 'Unauthorized' });
+    }
+
+    // Sub-agents can freely edit properties they created; editing others' properties requires approval
+    if (req.user?.role === 'company_agent') {
+      const creatorId = String((apartment as any).submittedBy?.userId || '');
+      if (creatorId !== String(req.user.id)) {
+        const approvedPerm = await PropertyPermissionRequest.findOne({
+          apartmentId: apartment._id,
+          requesterId: req.user.id,
+          status: 'approved',
+          actionType: { $in: ['edit', 'both'] },
+        }).lean();
+        if (!approvedPerm) {
+          return res.status(403).json({
+            success: false,
+            code: 'PERMISSION_REQUIRED',
+            message: 'Approval from the property creator or company owner is required to edit this property.',
+          });
+        }
+      }
     }
 
     const updatedData: any = { ...req.body };
@@ -1165,6 +1193,10 @@ export const updateApartment = async (req: ApartmentRequest, res: Response) => {
 
     // Update fields
     Object.assign(apartment, updatedData);
+    const updateActorAttr = await buildActorAttribution(req.user);
+    if (updateActorAttr) {
+      (apartment as any).lastUpdatedBy = updateActorAttr;
+    }
     await apartment.save();
 
     await logActivity({
@@ -1255,11 +1287,32 @@ export const softDeleteApartment = async (req: Request, res: Response) => {
     if (!apartment || apartment.deletedAt) {
       return res.status(404).json({ message: 'Apartment not found' });
     }
+    const ownerCompanyId = getEffectiveCompanyId(req.user);
     if (
       req.user?.role !== 'admin' &&
-      apartment.company?.toString() !== req.user?.id
+      apartment.company?.toString() !== ownerCompanyId
     ) {
       return res.status(403).json({ message: 'Unauthorized' });
+    }
+
+    // Sub-agents can freely delete properties they created; deleting others' properties requires approval
+    if (req.user?.role === 'company_agent') {
+      const creatorId = String((apartment as any).submittedBy?.userId || '');
+      if (creatorId !== String(req.user.id)) {
+        const approvedPerm = await PropertyPermissionRequest.findOne({
+          apartmentId: apartment._id,
+          requesterId: req.user.id,
+          status: 'approved',
+          actionType: { $in: ['delete', 'both'] },
+        }).lean();
+        if (!approvedPerm) {
+          return res.status(403).json({
+            success: false,
+            code: 'PERMISSION_REQUIRED',
+            message: 'Approval from the property creator or company owner is required to delete this property.',
+          });
+        }
+      }
     }
 
     const deletedApartment = await Apartment.findByIdAndUpdate(id, { deletedAt: new Date() });

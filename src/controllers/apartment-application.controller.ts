@@ -5,7 +5,7 @@ import User from '../models/user.model';
 import Company from '../models/company.model';
 import Notification from '../models/notification.model';
 import { logActivity } from '../utils/activityLogger';
-import { getEffectiveCompanyId } from '../middleware/auth';
+import { getEffectiveCompanyId, buildActorAttribution } from '../middleware/auth';
 
 const resolveCompanyContact = async (apartment: any) => {
   const companyUserId = apartment?.company?._id || apartment?.company;
@@ -135,6 +135,7 @@ export const createApartmentApplication = async (req: Request, res: Response) =>
     const resolvedCountry = String(country || personalInfo?.country || '').trim();
     const newId = new (ApartmentApplication.db.base.Types.ObjectId)();
     const shortCode = newId.toString().slice(-8).toUpperCase();
+    const actorAttr = await buildActorAttribution(reqUser);
     const application = await ApartmentApplication.create({
       _id: newId,
       applicationId: `APP-${shortCode}`,
@@ -142,6 +143,7 @@ export const createApartmentApplication = async (req: Request, res: Response) =>
       orderId: `ORD-${shortCode}`,
       user: userId,
       apartment: apartmentId,
+      ...(actorAttr ? { submittedBy: actorAttr, lastUpdatedBy: actorAttr } : {}),
       ...(cleanUnit ? { unitNumber: cleanUnit } : {}),
       ...(matchedUnit ? {
         unitRent: matchedUnit.rent ?? matchedUnit.price ?? (apartment as any).rent,
@@ -750,6 +752,11 @@ export const updateApartmentApplication = async (req: Request, res: Response) =>
         updatePayload.unitFloor = matchedUnit.floor !== undefined ? String(matchedUnit.floor) : undefined;
         updatePayload.unitSize = matchedUnit.size ?? matchedUnit.area;
       }
+    }
+
+    const updateActorAttr = await buildActorAttribution(reqUser);
+    if (updateActorAttr) {
+      updatePayload.lastUpdatedBy = updateActorAttr;
     }
 
     const updated = await ApartmentApplication.findByIdAndUpdate(
