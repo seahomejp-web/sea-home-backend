@@ -5,6 +5,7 @@ import crypto from 'crypto';
 import { logActivity } from '../utils/activityLogger';
 import mongoose from 'mongoose';
 import User from '../models/user.model';
+import Company from '../models/company.model';
 // Email delivery is handled by the frontend mail service.
 import fetch from 'node-fetch';
 import config from '../config/environment.config';
@@ -1032,7 +1033,8 @@ export const verifyPhoneOtp = async (req: Request, res: Response) => {
 
 export const googleAuth = async (req: Request, res: Response) => {
   try {
-    const { accessToken } = req.body;
+    const { accessToken, role } = req.body;
+    const safeRole: 'user' | 'company' = role === 'company' ? 'company' : 'user';
 
     if (!accessToken) {
       return res.status(400).json({
@@ -1071,6 +1073,12 @@ export const googleAuth = async (req: Request, res: Response) => {
     let user = await User.findOne({ email: normalizedEmail, deletedAt: null });
 
     if (user) {
+      if ((user as any).isActive === false) {
+        return res.status(403).json({
+          success: false,
+          message: 'Your account has been disabled. Please contact your administrator.',
+        });
+      }
       user.isVerified = true;
       user.otp = null;
       user.otpExpiry = null;
@@ -1086,12 +1094,25 @@ export const googleAuth = async (req: Request, res: Response) => {
         email: normalizedEmail,
         password: hashedPassword,
         name: googleUser.name || normalizedEmail.split('@')[0],
-        role: 'user',
+        role: safeRole,
         isVerified: true,
         otp: null,
         otpExpiry: null,
         avatar: googleUser.picture || undefined,
       });
+
+      if (safeRole === 'company') {
+        const existingCompany = await Company.findOne({ user: user._id });
+        if (!existingCompany) {
+          await Company.create({
+            user: user._id,
+            name: user.name,
+            email: user.email,
+            logo: user.avatar || '',
+            status: 'approved',
+          });
+        }
+      }
     }
 
     const sessionId = crypto.randomUUID();
@@ -1122,11 +1143,15 @@ export const googleAuth = async (req: Request, res: Response) => {
       refreshToken: credentials.refreshToken,
       user: {
         _id: user._id,
+        id: String(user._id),
         name: user.name,
         email: user.email,
         role: user.role,
         isVerified: user.isVerified,
-        avatar: user.avatar || undefined
+        avatar: user.avatar || undefined,
+        parentCompanyId: (user as any).parentCompanyId ? String((user as any).parentCompanyId) : null,
+        agentPermissions: (user as any).agentPermissions || undefined,
+        isActive: (user as any).isActive !== false,
       }
     });
   } catch (error: any) {
