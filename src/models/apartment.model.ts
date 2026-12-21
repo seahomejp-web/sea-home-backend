@@ -142,6 +142,10 @@ export interface IApartment extends Document {
   additionalDetails?: string;
   submittedBy?: { userId?: string; name: string; email?: string; role: string };
   lastUpdatedBy?: { userId?: string; name: string; email?: string; role: string };
+  facebookPostId?: string;
+  facebookPostUrl?: string;
+  facebookPublishedAt?: Date;
+  facebookPublishedBy?: { userId?: string; name: string; email?: string; role: string };
   deletedAt?: Date;
 }
 
@@ -231,6 +235,15 @@ const ApartmentSchema = new Schema<IApartment>({
     role: { type: String },
   },
   lastUpdatedBy: {
+    userId: { type: String },
+    name: { type: String },
+    email: { type: String },
+    role: { type: String },
+  },
+  facebookPostId: { type: String, default: null },
+  facebookPostUrl: { type: String, default: null },
+  facebookPublishedAt: { type: Date, default: null },
+  facebookPublishedBy: {
     userId: { type: String },
     name: { type: String },
     email: { type: String },

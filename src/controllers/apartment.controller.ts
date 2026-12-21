@@ -2,6 +2,11 @@
 import { logActivity } from '../utils/activityLogger';
 import { buildActorAttribution } from '../middleware/auth';
 import PropertyPermissionRequest from '../models/property-permission-request.model';
+import {
+  buildPropertyFacebookCaption,
+  extractPropertyImageUrls,
+  publishPropertyToFacebookPage,
+} from '../services/facebookPublish.service';
 // import Apartment from '../models/apartment.model';
 // import User from '../models/user.model';
 // import { getSocketIO } from '../utils/socket';
@@ -1191,6 +1196,12 @@ export const updateApartment = async (req: ApartmentRequest, res: Response) => {
       }
     }
 
+    // Never allow client updates to tamper with Facebook publication lock fields
+    delete (updatedData as any).facebookPostId;
+    delete (updatedData as any).facebookPostUrl;
+    delete (updatedData as any).facebookPublishedAt;
+    delete (updatedData as any).facebookPublishedBy;
+
     // Update fields
     Object.assign(apartment, updatedData);
     const updateActorAttr = await buildActorAttribution(req.user);
@@ -1904,5 +1915,199 @@ export const markAsFeatured = async (req: Request, res: Response) => {
     res.json({ success: true, message: 'Apartment marked as featured', data: apartment });
   } catch {
     res.status(500).json({ message: 'Update failed' });
+  }
+};
+
+export const getFacebookPublishPreview = async (req: Request, res: Response) => {
+  try {
+    const user: any = req.user;
+    if (!user || (user.role !== 'company' && user.role !== 'admin')) {
+      return res.status(403).json({
+        success: false,
+        message: 'Only company accounts can publish properties to Facebook.',
+      });
+    }
+
+    const apartment: any = await Apartment.findById(req.params.id)
+      .populate('company', 'name email phone')
+      .lean();
+    if (!apartment || apartment.deletedAt) {
+      return res.status(404).json({ success: false, message: 'Property not found' });
+    }
+
+    const ownerCompanyId = getEffectiveCompanyId(user);
+    if (user.role !== 'admin' && String(apartment.company?._id || apartment.company) !== ownerCompanyId) {
+      return res.status(403).json({ success: false, message: 'Unauthorized' });
+    }
+
+    const publicBase = String(process.env.PUBLIC_FRONTEND_URL || 'https://www.seahomenet.com').replace(/\/+$/, '');
+    const publicPropertyUrl = `${publicBase}/property/${apartment._id}`;
+    const caption = buildPropertyFacebookCaption(apartment, publicPropertyUrl);
+    const imageUrls = extractPropertyImageUrls(apartment);
+
+    const existingFbId = String(apartment.facebookPostId || '');
+    const isInProgress = existingFbId.startsWith('PUBLISHING_IN_PROGRESS');
+    const isActuallyPublished = Boolean(existingFbId && !isInProgress);
+
+    return res.json({
+      success: true,
+      data: {
+        caption,
+        images: imageUrls,
+        imageUrls,
+        publicPropertyUrl,
+        alreadyPublished: isActuallyPublished,
+        facebookPostId: isActuallyPublished ? existingFbId : null,
+        facebookPostUrl: isActuallyPublished ? apartment.facebookPostUrl || null : null,
+        facebookPublishedAt: isActuallyPublished ? apartment.facebookPublishedAt || null : null,
+        supportEmail: 'seahome.jp@gmail.com',
+      },
+    });
+  } catch (err: any) {
+    console.error('getFacebookPublishPreview error:', err);
+    return res.status(500).json({ success: false, message: 'Failed to generate Facebook preview' });
+  }
+};
+
+export const publishApartmentToFacebook = async (req: Request, res: Response) => {
+  try {
+    const user: any = req.user;
+    if (!user || (user.role !== 'company' && user.role !== 'admin')) {
+      return res.status(403).json({
+        success: false,
+        message: 'Only company accounts can publish properties to Facebook.',
+      });
+    }
+
+    if (!req.body?.acceptedTerms) {
+      return res.status(400).json({
+        success: false,
+        message: 'You must accept the Facebook Publishing Terms & Privacy Policy before uploading.',
+      });
+    }
+
+    const apartment: any = await Apartment.findById(req.params.id).populate('company', 'name email phone');
+    if (!apartment || apartment.deletedAt) {
+      return res.status(404).json({ success: false, message: 'Property not found' });
+    }
+
+    const ownerCompanyId = getEffectiveCompanyId(user);
+    if (user.role !== 'admin' && String(apartment.company?._id || apartment.company) !== ownerCompanyId) {
+      return res.status(403).json({ success: false, message: 'Unauthorized' });
+    }
+
+    if (apartment.status === 'draft') {
+      return res.status(400).json({
+        success: false,
+        message: 'Draft properties cannot be published to Facebook. Please publish the property first.',
+      });
+    }
+
+    const existingFbId = String(apartment.facebookPostId || '');
+    const isInProgressLock = existingFbId.startsWith('PUBLISHING_IN_PROGRESS');
+    const lockTs = isInProgressLock ? Number(existingFbId.split(':')[1] || 0) : 0;
+    const isStaleLock = isInProgressLock && (!lockTs || Date.now() - lockTs > 2 * 60 * 1000);
+
+    if (existingFbId && !isStaleLock) {
+      return res.status(409).json({
+        success: false,
+        message: isInProgressLock
+          ? 'This property is currently being uploaded to Facebook. Please wait a moment.'
+          : 'This property has already been uploaded to the SeaHomeNet Facebook Page. Each property can only be published once. To edit or delete the Facebook post, please email seahome.jp@gmail.com.',
+        data: {
+          facebookPostId: isInProgressLock ? null : existingFbId,
+          facebookPostUrl: isInProgressLock ? null : apartment.facebookPostUrl,
+          facebookPublishedAt: isInProgressLock ? null : apartment.facebookPublishedAt,
+        },
+      });
+    }
+
+    // Atomic temporary lock (auto-expires after 2 mins if server crashes/cancels)
+    const lockToken = `PUBLISHING_IN_PROGRESS:${Date.now()}`;
+    const claimFilter: any = {
+      _id: apartment._id,
+      $or: [
+        { facebookPostId: { $exists: false } },
+        { facebookPostId: null },
+        { facebookPostId: '' },
+        ...(isStaleLock ? [{ facebookPostId: existingFbId }] : []),
+      ],
+    };
+
+    const claimed = await Apartment.findOneAndUpdate(
+      claimFilter,
+      { $set: { facebookPostId: lockToken } },
+      { new: true }
+    );
+
+    if (!claimed) {
+      return res.status(409).json({
+        success: false,
+        message:
+          'This property has already been uploaded (or is currently being uploaded) to the SeaHomeNet Facebook Page. Each property can only be published once.',
+      });
+    }
+
+    let result: Awaited<ReturnType<typeof publishPropertyToFacebookPage>>;
+    try {
+      result = await publishPropertyToFacebookPage(apartment.toObject());
+      if (!result?.postId) {
+        throw new Error('Facebook did not return a valid Post ID. Please try again.');
+      }
+    } catch (fbErr) {
+      // Release lock whenever Facebook upload fails or is cancelled so the company can retry
+      await Apartment.updateOne(
+        { _id: apartment._id, facebookPostId: lockToken },
+        { $unset: { facebookPostId: 1 } }
+      );
+      throw fbErr;
+    }
+
+    const actor = await buildActorAttribution(user);
+    const publishedAt = new Date();
+
+    await Apartment.updateOne(
+      { _id: apartment._id },
+      {
+        $set: {
+          facebookPostId: result.postId,
+          facebookPostUrl: result.postUrl,
+          facebookPublishedAt: publishedAt,
+          ...(actor ? { facebookPublishedBy: actor } : {}),
+        },
+      }
+    );
+
+    await logActivity({
+      actorId: user.id || user._id,
+      actorRole: user.role,
+      actorName: actor?.name || user.name || 'Company',
+      targetCompanyId: ownerCompanyId,
+      category: 'property',
+      action: 'facebook_published',
+      title: 'Property Published to Facebook',
+      description: `Published "${apartment.title}" to the SeaHomeNet Facebook Page (Post ID: ${result.postId}).`,
+      referenceId: result.postId,
+      propertyTitle: apartment.title || '',
+    });
+
+    return res.json({
+      success: true,
+      message: 'Property successfully published to the SeaHomeNet Facebook Page!',
+      data: {
+        facebookPostId: result.postId,
+        facebookPostUrl: result.postUrl,
+        facebookPublishedAt: publishedAt,
+        caption: result.caption,
+        images: result.imageUrls,
+        imageUrls: result.imageUrls,
+      },
+    });
+  } catch (err: any) {
+    console.error('publishApartmentToFacebook error:', err);
+    return res.status(500).json({
+      success: false,
+      message: err?.message || 'Failed to publish property to Facebook Page.',
+    });
   }
 };

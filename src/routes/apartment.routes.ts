@@ -13,7 +13,9 @@ import {
   getAllApartmentsForAdmin,
   testApartmentConnection,
   getApartmentCount,
-  uploadApartmentImages
+  uploadApartmentImages,
+  getFacebookPublishPreview,
+  publishApartmentToFacebook
 } from '../controllers/apartment.controller';
 import { authMiddleware, isAdmin, requireCompanyPermission } from '../middleware/auth';
 import { upload } from '../utils/upload';
@@ -31,6 +33,9 @@ router.get('/company/properties', authMiddleware, getCompanyProperties as Reques
 // Featured apartments - MUST be before /:id
 router.get('/featured', getFeaturedApartments);
 router.get('/my-lent', authMiddleware, getMyLentApartments);
+// Facebook Page Publishing endpoints
+router.get('/:id/facebook-preview', authMiddleware, requireCompanyPermission('properties'), getFacebookPublishPreview as RequestHandler);
+router.post('/:id/publish-facebook', authMiddleware, requireCompanyPermission('properties'), publishApartmentToFacebook as RequestHandler);
 // Individual apartment by ID (must be last to avoid conflicts)
 router.get('/:id', getApartmentById);
 
