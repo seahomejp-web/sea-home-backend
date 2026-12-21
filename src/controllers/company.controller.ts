@@ -450,7 +450,7 @@ export const getMyCompany = async (req: Request, res: Response) => {
 
     const [company, userDoc] = await Promise.all([
       Company.findOne({ user: userId }),
-      User.findById(userId).select('name email phone avatar bio specializations languages portfolio'),
+      User.findById(userId).select('name email phone address country avatar bio specializations languages portfolio'),
     ]);
 
     if (!company && !userDoc) {
@@ -467,6 +467,7 @@ export const getMyCompany = async (req: Request, res: Response) => {
           email: company.email || userDoc?.email || '',
           phone: company.phone || userDoc?.phone || '',
           address: company.address || (userDoc as any)?.address || '',
+          country: company.country || (userDoc as any)?.country || '',
           supportedLanguages:
             Array.isArray(company.supportedLanguages) && company.supportedLanguages.length > 0
               ? company.supportedLanguages
@@ -479,6 +480,7 @@ export const getMyCompany = async (req: Request, res: Response) => {
           email: userDoc?.email || '',
           phone: userDoc?.phone || '',
           address: (userDoc as any)?.address || '',
+          country: (userDoc as any)?.country || '',
           logo: userDoc?.avatar || '',
           supportedLanguages: userDoc?.languages || [],
           portfolio: userDoc?.portfolio || {},
@@ -510,12 +512,13 @@ export const updateCompany = async (req: Request, res: Response) => {
       });
     }
 
-    const { name, phone, address, logo, supportedLanguages, portfolio } = req.body;
+    const { name, phone, address, country, logo, supportedLanguages, portfolio } = req.body;
     const update: any = {};
     
     if (name) update.name = name.trim();
     if (phone) update.phone = phone.trim();
     if (address !== undefined) update.address = address.trim();
+    if (country !== undefined) update.country = String(country).trim();
     if (logo !== undefined) update.logo = logo;
     if (supportedLanguages !== undefined) {
       // Ensure it's an array
@@ -532,6 +535,7 @@ export const updateCompany = async (req: Request, res: Response) => {
     if (name) userUpdate.name = name.trim();
     if (phone) userUpdate.phone = phone.trim();
     if (address !== undefined) userUpdate.address = String(address).trim();
+    if (country !== undefined) userUpdate.country = String(country).trim();
     if (logo !== undefined) userUpdate.avatar = logo;
     if (update.supportedLanguages) userUpdate.languages = update.supportedLanguages;
     if (portfolio && typeof portfolio === 'object') {
@@ -560,7 +564,7 @@ export const updateCompany = async (req: Request, res: Response) => {
       await User.findByIdAndUpdate(userId, { $set: userUpdate });
     }
 
-    const existingUser: any = await User.findById(userId).select('name email phone avatar address languages').lean();
+    const existingUser: any = await User.findById(userId).select('name email phone avatar address country languages').lean();
     let company = await Company.findOneAndUpdate(
       { user: userId },
       { $set: update },
@@ -574,6 +578,7 @@ export const updateCompany = async (req: Request, res: Response) => {
         email: existingUser.email || '',
         phone: update.phone || existingUser.phone || '',
         address: update.address !== undefined ? update.address : (existingUser as any).address || '',
+        country: update.country !== undefined ? update.country : (existingUser as any).country || '',
         logo: update.logo !== undefined ? update.logo : existingUser.avatar || '',
         supportedLanguages: update.supportedLanguages || existingUser.languages || [],
       });

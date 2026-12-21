@@ -196,14 +196,38 @@ export const createHomepagePropertyRequest = async (req: AuthedRequest, res: Res
       requestData.lastUpdatedBy = actorAttr;
     }
 
+    // Scope request to specific company(ies):
+    // 1) If created by a company or sub-agent -> STRICTLY scope to that company ONLY
+    // 2) If user selected specific targetCompanyIds -> scope to those companies ONLY
+    const reqUserRole = String((req as any).user?.role || '');
+    if (reqUserRole === 'company' || reqUserRole === 'company_agent') {
+      const ownCompanyId = getEffectiveCompanyId((req as any).user);
+      requestData.targetCompanyIds = ownCompanyId ? [ownCompanyId] : [];
+    } else if (Array.isArray(req.body?.targetCompanyIds)) {
+      const cleanIds = req.body.targetCompanyIds
+        .map((id: any) => String(id || '').trim())
+        .filter((id: string) => id.length > 0);
+      requestData.targetCompanyIds = Array.from(new Set(cleanIds));
+    } else {
+      requestData.targetCompanyIds = [];
+    }
+
     const propertyRequest = await HomepagePropertyRequest.create(requestData);
 
-    // Create notifications for all admin & company users and collect unique company emails
+    // Create notifications & collect unique emails ONLY for targeted companies (or all companies if untargeted)
     const companyEmailSet = new Set<string>();
     try {
+      const targetedIds: string[] = Array.isArray(requestData.targetCompanyIds) ? requestData.targetCompanyIds : [];
+      const companyUserQuery: any =
+        targetedIds.length > 0
+          ? { $or: [{ role: 'admin' }, { role: 'company', _id: { $in: targetedIds } }] }
+          : { role: { $in: ['admin', 'company'] } };
+      const companyDocQuery: any =
+        targetedIds.length > 0 ? { user: { $in: targetedIds } } : {};
+
       const [recipients, companies] = await Promise.all([
-        User.find({ role: { $in: ['admin', 'company'] } }).select('_id email role').lean(),
-        Company.find({}).select('email').lean(),
+        User.find(companyUserQuery).select('_id email role').lean(),
+        Company.find(companyDocQuery).select('email').lean(),
       ]);
 
       recipients.forEach((u: any) => {
@@ -327,6 +351,39 @@ export const getUserHomepagePropertyRequests = async (req: AuthedRequest, res: R
       .populate('assignedCompany', 'name')
       .lean();
 
+    const allTargetIds = Array.from(
+      new Set(
+        propertyRequests
+          .flatMap((r: any) => (Array.isArray(r.targetCompanyIds) ? r.targetCompanyIds : []))
+          .map((id: any) => String(id || '').trim())
+          .filter((id: string) => id.length === 24 && mongoose.Types.ObjectId.isValid(id))
+      )
+    );
+
+    const companyMap = new Map<string, { id: string; name: string; country?: string }>();
+    if (allTargetIds.length > 0) {
+      const [companyUsers, companyDocs] = await Promise.all([
+        User.find({ _id: { $in: allTargetIds } }).select('_id name country').lean(),
+        Company.find({ user: { $in: allTargetIds } }).select('user name country').lean(),
+      ]);
+      companyUsers.forEach((u: any) => {
+        companyMap.set(String(u._id), {
+          id: String(u._id),
+          name: u.name || 'Partner Company',
+          country: u.country || '',
+        });
+      });
+      companyDocs.forEach((c: any) => {
+        const uid = String(c.user || '');
+        const existing = companyMap.get(uid);
+        companyMap.set(uid, {
+          id: uid,
+          name: c.name || existing?.name || 'Partner Company',
+          country: c.country || existing?.country || '',
+        });
+      });
+    }
+
     const userAvatar = (user as any).avatar || (user as any).profileImage || (user as any).photo || '';
 
     res.json({
@@ -334,6 +391,9 @@ export const getUserHomepagePropertyRequests = async (req: AuthedRequest, res: R
       data: propertyRequests.map((r: any) => ({
         ...r,
         customerAvatar: userAvatar,
+        targetCompanies: (Array.isArray(r.targetCompanyIds) ? r.targetCompanyIds : [])
+          .map((id: any) => companyMap.get(String(id)))
+          .filter(Boolean),
       })),
     });
   } catch (error: any) {
@@ -355,7 +415,14 @@ export const getCompanyHomepagePropertyRequests = async (req: AuthedRequest, res
     }
     const includeIgnored = String(req.query.includeIgnored || 'false').toLowerCase() === 'true';
 
-    const allRequests = await HomepagePropertyRequest.find({ status: { $ne: 'cancelled' } })
+    const allRequests = await HomepagePropertyRequest.find({
+      status: { $ne: 'cancelled' },
+      $or: [
+        { targetCompanyIds: { $exists: false } },
+        { targetCompanyIds: { $size: 0 } },
+        { targetCompanyIds: companyUserId },
+      ],
+    })
       .sort({ createdAt: -1 })
       .lean();
 

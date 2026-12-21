@@ -52,6 +52,7 @@ export interface IHomepagePropertyRequest extends Document {
   notes?: string;
   source: 'homepage' | 'phone' | 'email' | 'chat' | 'referral';
   tags?: string[];
+  targetCompanyIds?: string[];
   submittedBy?: { userId?: string; name: string; email?: string; role: string };
   lastUpdatedBy?: { userId?: string; name: string; email?: string; role: string };
   
@@ -239,6 +240,11 @@ const HomepagePropertyRequestSchema = new Schema<IHomepagePropertyRequest>({
     type: String,
     trim: true,
     lowercase: true
+  },
+  targetCompanyIds: {
+    type: [String],
+    default: [],
+    index: true,
   },
   submittedBy: {
     userId: { type: String },

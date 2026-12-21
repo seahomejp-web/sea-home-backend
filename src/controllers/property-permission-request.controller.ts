@@ -4,6 +4,7 @@ import ApartmentApplication from '../models/apartment-application.model';
 import VisitRequest from '../models/visit-request.model';
 import HomepagePropertyRequest from '../models/homepage-property-request.model';
 import User from '../models/user.model';
+import Company from '../models/company.model';
 import PropertyPermissionRequest, {
   PermissionResourceType,
   PermissionActionType,
@@ -130,11 +131,18 @@ export const createPermissionRequest = async (req: Request, res: Response) => {
       });
     }
 
+    const [ownerDoc, companyUserDoc, companyDoc] = await Promise.all([
+      User.findById(ownerId).select('name email role').lean().catch(() => null),
+      User.findById(companyId).select('name email').lean().catch(() => null),
+      Company.findOne({ user: companyId }).select('name email').lean().catch(() => null),
+    ]);
     if (!ownerName) {
-      const ownerDoc = await User.findById(ownerId).select('name role').lean();
       ownerName = (ownerDoc as any)?.name || 'Company Owner';
       ownerRole = (ownerDoc as any)?.role || 'company';
     }
+    const ownerEmail = String((ownerDoc as any)?.email || '').trim();
+    const companyEmail = String((companyDoc as any)?.email || (companyUserDoc as any)?.email || '').trim();
+    const companyName = String((companyDoc as any)?.name || (companyUserDoc as any)?.name || 'Company').trim();
 
     const actor = await buildActorAttribution(user);
     const created = await PropertyPermissionRequest.create({
@@ -158,6 +166,12 @@ export const createPermissionRequest = async (req: Request, res: Response) => {
       success: true,
       message: 'Permission request sent for approval.',
       data: created,
+      emailTargets: {
+        ownerEmail,
+        ownerName,
+        companyEmail,
+        companyName,
+      },
     });
   } catch (err: any) {
     console.error('createPermissionRequest error:', err);
@@ -246,10 +260,22 @@ export const decidePermissionRequest = async (req: Request, res: Response) => {
     requestDoc.decidedAt = new Date();
     await requestDoc.save();
 
+    const [companyUserDoc, companyDoc] = await Promise.all([
+      User.findById(companyId).select('name email').lean().catch(() => null),
+      Company.findOne({ user: companyId }).select('name email').lean().catch(() => null),
+    ]);
+    const companyEmail = String((companyDoc as any)?.email || (companyUserDoc as any)?.email || '').trim();
+    const companyName = String((companyDoc as any)?.name || (companyUserDoc as any)?.name || 'Company').trim();
+
     return res.json({
       success: true,
       message: status === 'approved' ? 'Permission approved.' : 'Permission rejected.',
       data: requestDoc,
+      emailTargets: {
+        requesterEmail: requestDoc.requesterEmail || '',
+        companyEmail,
+        companyName,
+      },
     });
   } catch (err: any) {
     console.error('decidePermissionRequest error:', err);

@@ -13,6 +13,7 @@ export interface ICompany extends Document {
   businessType?: string;
   contactPerson?: string;
   email?: string;
+  country?: string;
   prefecture?: string;
   city?: string;
   yearsInBusiness?: number;
@@ -43,6 +44,7 @@ const CompanySchema = new Schema<ICompany>({
   businessType: String,
   contactPerson: String,
   email: String,
+  country: String,
   prefecture: String,
   city: String,
   yearsInBusiness: Number,
