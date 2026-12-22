@@ -229,7 +229,15 @@ export const buildPropertyFacebookCaption = (apartment: any, publicPropertyUrl: 
   }
 
   // 9. Public Contact & Direct Link
-  const companyLabel = apartment?.propertyOwnerCompany || apartment?.agentName || (apartment?.company as any)?.name || 'SeaHomeNet Partner';
+  const populatedCompanyName =
+    typeof apartment?.company === 'object' && apartment?.company?.name
+      ? String(apartment.company.name).trim()
+      : '';
+  const companyLabel =
+    populatedCompanyName ||
+    apartment?.propertyOwnerCompany ||
+    apartment?.agentName ||
+    'SeaHomeNet Partner';
   lines.push('');
   lines.push(`🏢 Listed by: ${companyLabel}`);
   if (apartment?.contactPhone) lines.push(`📞 Contact: ${apartment.contactPhone}`);
